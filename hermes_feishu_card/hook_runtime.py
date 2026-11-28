@@ -3490,30 +3490,49 @@ def _admission_transport_reason(exc: Exception) -> str:
 async def _replay_admission_terminal(stage, attempt, url, payload, replay_budget):
     from .admission_completion import diagnose_attempt
 
+    def may_resolve() -> bool:
+        return (getattr(stage.get("_admission_event"), "internal", False) is True
+                and is_exact_native_text_scope(payload.get("data"))
+                and _HFC_EXACT_COMPLETION_STAGE.get() is stage and attempt.matches_request())
+
     try:
-        return await asyncio.wait_for(
+        replay = await asyncio.wait_for(
             _post_json_response(url, payload, replay_budget), timeout=replay_budget
         )
     except Exception as exc:
-        if not (getattr(stage.get("_admission_event"), "internal", False) is True
-                and is_exact_native_text_scope(payload.get("data"))
-                and _admission_ack_retryable(stage, payload, exc)
-                and _HFC_EXACT_COMPLETION_STAGE.get() is stage and attempt.matches_request()):
+        if not _admission_ack_retryable(stage, payload, exc) or not may_resolve():
             raise
-        # Same frozen attempt and total deadline. A missing receipt lets the
-        # sidecar reserve this exact event for native before closing its card.
-        budget = min(2.0, stage["_terminal_recovery_deadline"] - time.monotonic())
-        if budget <= 0:
-            raise
-        diagnose_attempt(stage, _admission_transport_reason(exc))
+        reason = _admission_transport_reason(exc)
+    else:
+        if replay is not None or not may_resolve():
+            return replay
+        reason = "ack-empty-response"
+
+    # The resolver either replays the original receipt or reserves that event
+    # for native delivery. It shares the frozen attempt and its recovery budget.
+    budget = min(2.0, stage["_terminal_recovery_deadline"] - time.monotonic())
+    if budget <= 0:
+        diagnose_attempt(stage, f"{reason}/resolution-budget-exhausted")
+        raise asyncio.TimeoutError
+    try:
         resolved = await asyncio.wait_for(
             _post_json_response(_summary_base_url(url) + "/events/resolve-terminal", payload, budget),
             timeout=budget,
         )
-        if (not isinstance(resolved, dict) or resolved.get("event_id") != payload["event_id"]
-                or "terminal_resolution" not in resolved):
-            raise
-        return resolved["terminal_resolution"]
+    except (IncompleteRead, json.JSONDecodeError, UnicodeDecodeError, urlerror.HTTPError):
+        diagnose_attempt(stage, f"{reason}/resolution-unconfirmed")
+        raise
+    except Exception:
+        diagnose_attempt(stage, f"{reason}/resolution-unreachable")
+        raise
+    receipt = resolved.get("terminal_resolution") if isinstance(resolved, dict) else None
+    if (not isinstance(receipt, dict) or resolved.get("event_id") != payload["event_id"]
+            or receipt.get("ok") is not True or not isinstance(receipt.get("applied"), bool)):
+        diagnose_attempt(stage, f"{reason}/resolution-unconfirmed")
+        return None
+    outcome = "resolution-applied" if receipt["applied"] else "resolution-not-applied"
+    diagnose_attempt(stage, f"{reason}/{outcome}")
+    return receipt
 
 
 async def _post_admission_terminal(

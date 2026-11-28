@@ -41,14 +41,25 @@ async def wait_until(check):
 
 
 @pytest.mark.parametrize("harness", [(V0226_FIXTURE, True)], indirect=True)
-@pytest.mark.parametrize("fault", ["before_handler", "after_handler", "all_routes_down", "all_acks_lost", "truncated_ack"])
-async def test_background_delivery_fault(harness, monkeypatch, caplog, fault):  # noqa: F811
+@pytest.mark.parametrize(("fault", "diagnostic"), [
+    ("before_handler", "ack-transport-disconnected/resolution-not-applied"),
+    ("after_handler", "ack-transport-disconnected/resolution-applied"),
+    ("all_routes_down", "ack-transport-disconnected/resolution-unreachable"),
+    ("all_acks_lost", "ack-transport-disconnected/resolution-unreachable"),
+    ("truncated_ack", "ack-transport-incomplete-read/resolution-applied"),
+    ("empty_retry_applied", "ack-empty-response/resolution-applied"),
+    ("empty_retry_missed", "ack-empty-response/resolution-not-applied"),
+    ("empty_retry_unreachable", "ack-empty-response/resolution-unreachable"),
+    ("empty_retry_wrong_event", "ack-empty-response/resolution-unconfirmed"),
+])
+async def test_background_delivery_fault(harness, monkeypatch, caplog, fault, diagnostic):  # noqa: F811
     event = Event(source=Source(user_id="current-sender"),
                   message_id='["async_delegation","test-work",""]', internal=True)
     port = VisibleCards()
     terminal_posts = []
     resolutions = []
     inject_fault = True
+    missed = fault in {"before_handler", "all_routes_down", "empty_retry_missed"}
     secret = b"x" * 32
     app = create_app(port, event_auth_required=True, operations_transport_root_secret=secret)
     monkeypatch.setattr(hooks, "read_transport_root_secret", lambda: secret)
@@ -58,13 +69,20 @@ async def test_background_delivery_fault(harness, monkeypatch, caplog, fault):  
         payload = await request.json()
         if inject_fault and request.path == "/events/resolve-terminal":
             resolutions.append(payload)
-            if fault in {"all_routes_down", "all_acks_lost"}:
+            if fault == "empty_retry_wrong_event":
+                return web.json_response({
+                    "event_id": "other", "terminal_resolution": {"ok": True, "applied": True},
+                })
+            if fault in {"all_routes_down", "all_acks_lost", "empty_retry_unreachable"}:
                 request.transport.close()
                 return web.Response()
         if (inject_fault and request.path == "/events"
                 and payload.get("event") == "message.completed"):
             terminal_posts.append(payload)
-            if fault in {"before_handler", "all_routes_down"}:
+            empty_retry = fault.startswith("empty_retry_") and len(terminal_posts) == 2
+            if missed:
+                if empty_retry:
+                    return web.Response(status=200, body=b"")
                 request.transport.close()
                 return web.Response()
             response = await handler(request)
@@ -72,6 +90,8 @@ async def test_background_delivery_fault(harness, monkeypatch, caplog, fault):  
             await wait_until(lambda: owner.terminal_delivery_state == "delivered")
             assert owner.status == "completed"
             assert port.containing(harness.body) == 1
+            if empty_retry:
+                return web.Response(status=200, body=b"")
             if fault == "truncated_ack":
                 partial = web.StreamResponse(headers={"Content-Length": "64"})
                 await partial.prepare(request)
@@ -104,24 +124,26 @@ async def test_background_delivery_fault(harness, monkeypatch, caplog, fault):  
         original, replay = terminal_posts
         assert original == replay
         assert resolutions == [original]
-        if fault == "truncated_ack":
-            assert "ack-transport-incomplete-read" in caplog.text
+        assert [record.getMessage() for record in caplog.records
+                if record.name == "hermes_feishu_card.completion_diagnostics"] == [
+            f"[hermes-feishu-card] admission completion attempt: {diagnostic}"
+        ]
         owner, = app[SESSIONS_KEY].values()
         assert len(port.cards) == 1
         if fault == "all_routes_down":
             assert (owner.status, owner.terminal_delivery_state) == ("thinking", "idle")
+            assert port.containing(harness.body) == 1
             assert harness.native == [harness.body]
             return
 
         await wait_until(lambda: owner.terminal_delivery_state == "delivered")
         assert owner.status == "completed"
-        if fault == "all_acks_lost":
-            # Every confirmation route failed. An already displayed card
-            # cannot establish an ACK at Base across this partition.
+        if fault in {"all_acks_lost", "empty_retry_unreachable", "empty_retry_wrong_event"}:
+            # Base has no matching receipt, even when the card already displays the answer.
             assert port.containing(harness.body) == 1
             assert harness.native == [harness.body]
             return
-        if fault == "before_handler":
+        if missed:
             assert owner.terminal_disposition == "native_fallback"
             assert port.containing("已转原生回复") == 1
             assert harness.native == [harness.body]
@@ -131,7 +153,7 @@ async def test_background_delivery_fault(harness, monkeypatch, caplog, fault):  
 
         inject_fault = False
         updates = port.update_count
-        applied = fault in {"after_handler", "truncated_ack"}
+        applied = not missed
         assert (await harness.real_post(url, original, 3))["applied"] is applied
         resolution_url = url + "/resolve-terminal"
         receipt = await harness.real_post(resolution_url, original, 3)
