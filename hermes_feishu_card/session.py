@@ -686,8 +686,10 @@ class CardSession:
                 self.answer_normalizer = StreamingTextNormalizer()
                 self.terminal_disposition = "native_fallback"
                 self.completion_notify_state = "sent"
-                if not self.answer_text.strip():
+                if event.data.get("replace_streamed_answer") is True or not self.answer_text.strip():
                     self.answer_text = "已转原生回复"
+                    if self.display_segment and event.data.get("replace_streamed_answer") is True:
+                        self.display_segment["answer"] = self.answer_text
             elif completed_answer.strip():
                 self.answer_text = completed_answer
             delivery_kind = event.data.get("delivery_kind")

@@ -131,6 +131,7 @@ from .native_handoff import (
     NativeHandoffRecord,
     NativeHandoffStore,
     NativeHandoffStoreError,
+    is_exact_native_text_scope,
 )
 from .operations import (
     OperationRecord,
@@ -767,6 +768,7 @@ def create_app(
     app.router.add_post("/native-handoff/ack", _native_handoff_ack)
     app.router.add_post("/native-handoff/recover", _native_handoff_recover)
     app.router.add_post("/events", _events)
+    app.router.add_post("/events/resolve-terminal", _resolve_admission_terminal)
     app[SESSION_STORE_KEY] = None
     if session_store_directory is not None:
         app[RESTART_NOTICES_KEY] = RestartNoticeRegistry(
@@ -3674,9 +3676,46 @@ async def _event_owner_lock(app, event):
                 cleanup_orphan_message_lock(_cleanup_state_for_app(app), key, lock)
 
 
-async def _events(request: web.Request) -> web.Response:
+async def _resolve_admission_terminal(request: web.Request) -> web.Response:
+    """Settle one ambiguous background POST against its original event-ID fence."""
+    response = await _events(request, resolve_terminal=True)
+    if response.status != 200:
+        return response
+    payload = await request.json()
+    return web.json_response({"event_id": payload["event_id"],
+                              "terminal_resolution": _json_response_payload(response)})
+
+
+async def _close_stream_for_native(request, event, session_key):
+    app = request.app
+    owner = app[SESSIONS_KEY].get(session_key)
+    # A missing receipt permits native delivery. Only close the same live
+    # card; a missing, settled, replaced or differently routed owner is left alone.
+    native = web.json_response({"ok": True, "applied": False})
+    if (owner is None or owner.status in {"completed", "failed"}
+            or owner.pending_reopen_create is not None
+            or session_key != _session_key(event) or owner.message_id != event.message_id
+            or owner.route_profile_id != (_policy_profile_id(event) or "default")
+            or not legacy_alias_owner_matches(owner, event)
+            or event.sequence <= owner.last_sequence
+            or not app[FEISHU_MESSAGE_IDS_KEY].get(session_key)):
+        return native, None
+    route = _resolve_route(request, event)
+    if route is None or (route.bot_id or None) != (app[MESSAGE_BOT_IDS_KEY].get(session_key) or None):
+        return native, None
+    fallback = replace(event, data={**event.data, "answer": "", "native_fallback": True,
+                                    "replace_streamed_answer": True})
+    _, work = await _apply_event_locked(request, fallback, session_key=session_key)
+    return native, work
+
+
+async def _events(request: web.Request, *, resolve_terminal: bool = False) -> web.Response:
     metrics: SidecarMetrics = request.app[METRICS_KEY]
-    if request.app[EVENT_AUTH_REQUIRED_KEY]:
+    if resolve_terminal:
+        refusal = await _authenticate_sensitive_request(request)
+        if refusal is not None:
+            return refusal
+    elif request.app[EVENT_AUTH_REQUIRED_KEY]:
         body = await request.read()
         try:
             request.app[EVENT_AUTH_VERIFIER_KEY].verify(request.headers, body)
@@ -3693,6 +3732,11 @@ async def _events(request: web.Request) -> web.Response:
     except (EventValidationError, ValueError) as exc:
         metrics.events_rejected += 1
         return web.json_response({"ok": False, "error": str(exc)}, status=400)
+
+    if resolve_terminal and not (event.event == "message.completed" and event.event_id
+                                 and event.producer == "patch" and event.phase == "terminal"
+                                 and event.turn_id and is_exact_native_text_scope(event.data)):
+        return web.json_response({"ok": False, "error": "expected exact text terminal"}, status=400)
 
     fence_claim: EventIdFenceClaim | None = None
     fence = request.app[EVENT_ID_FENCE_KEY]
@@ -3758,7 +3802,12 @@ async def _events(request: web.Request) -> web.Response:
                 replay = fence.replay_confirmed_legacy_terminal(receipt_fingerprint)
                 if replay is not None:
                     return replay
-            response, post_lock_task = await _apply_event_locked(request, event, session_key=session_key)
+            if resolve_terminal:
+                # We won the original event fence. Late POSTs must replay the
+                # native decision even when closing the stream schedules a PATCH.
+                response, post_lock_task = await _close_stream_for_native(request, event, session_key)
+            else:
+                response, post_lock_task = await _apply_event_locked(request, event, session_key=session_key)
         if isinstance(post_lock_task, RuntimeInteractionDeliveryReservation):
             completion_task = asyncio.create_task(
                 _complete_runtime_interaction_delivery(request, post_lock_task)

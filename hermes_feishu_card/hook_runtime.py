@@ -8,6 +8,7 @@ from contextvars import ContextVar
 from dataclasses import dataclass, replace
 from datetime import datetime
 from hashlib import sha256
+from http.client import IncompleteRead, RemoteDisconnected
 from ipaddress import ip_address
 import importlib
 import inspect
@@ -3402,8 +3403,11 @@ async def prepare_exact_base_final_delivery(
                     return fallback
             else:
                 result = await _post_json_ordered_response(event_url, payload, timeout)
-        except Exception:
-            diagnose_attempt(stage, "ack-transport-error")
+        except Exception as exc:
+            reason = (_admission_transport_reason(exc)
+                      if getattr(stage.get("_admission_event"), "internal", False) is True
+                      else "ack-transport-error")
+            diagnose_attempt(stage, reason)
             if ack_capable:
                 await _recover_terminal_with_remaining_budget(
                     stage, payload, event_url=event_url, timeout=timeout
@@ -3457,6 +3461,61 @@ async def prepare_exact_base_final_delivery(
             _HFC_EXACT_COMPLETION_STAGE.set(None)
 
 
+def _admission_ack_retryable(stage: dict[str, Any], payload: dict[str, Any], exc: Exception) -> bool:
+    if isinstance(exc, (IncompleteRead, json.JSONDecodeError, UnicodeDecodeError)):
+        return (getattr(stage.get("_admission_event"), "internal", False) is True
+                and is_exact_native_text_scope(payload.get("data")))
+    return isinstance(exc, asyncio.TimeoutError) or _terminal_delivery_retryable(exc)
+
+
+def _admission_transport_reason(exc: Exception) -> str:
+    # Only fixed categories reach diagnostics. URL errors may carry private URLs.
+    if isinstance(exc, urlerror.URLError):
+        exc = getattr(exc, "reason", exc)
+    if isinstance(exc, (TimeoutError, asyncio.TimeoutError)):
+        return "ack-transport-timeout"
+    if isinstance(exc, IncompleteRead):
+        return "ack-transport-incomplete-read"
+    if isinstance(exc, (json.JSONDecodeError, UnicodeDecodeError)):
+        return "ack-transport-invalid-json"
+    if isinstance(exc, RemoteDisconnected):
+        return "ack-transport-disconnected"
+    if isinstance(exc, ConnectionRefusedError):
+        return "ack-transport-refused"
+    if isinstance(exc, ConnectionResetError):
+        return "ack-transport-reset"
+    return "ack-transport-error"
+
+
+async def _replay_admission_terminal(stage, attempt, url, payload, replay_budget):
+    from .admission_completion import diagnose_attempt
+
+    try:
+        return await asyncio.wait_for(
+            _post_json_response(url, payload, replay_budget), timeout=replay_budget
+        )
+    except Exception as exc:
+        if not (getattr(stage.get("_admission_event"), "internal", False) is True
+                and is_exact_native_text_scope(payload.get("data"))
+                and _admission_ack_retryable(stage, payload, exc)
+                and _HFC_EXACT_COMPLETION_STAGE.get() is stage and attempt.matches_request()):
+            raise
+        # Same frozen attempt and total deadline. A missing receipt lets the
+        # sidecar reserve this exact event for native before closing its card.
+        budget = min(2.0, stage["_terminal_recovery_deadline"] - time.monotonic())
+        if budget <= 0:
+            raise
+        diagnose_attempt(stage, _admission_transport_reason(exc))
+        resolved = await asyncio.wait_for(
+            _post_json_response(_summary_base_url(url) + "/events/resolve-terminal", payload, budget),
+            timeout=budget,
+        )
+        if (not isinstance(resolved, dict) or resolved.get("event_id") != payload["event_id"]
+                or "terminal_resolution" not in resolved):
+            raise
+        return resolved["terminal_resolution"]
+
+
 async def _post_admission_terminal(
     stage: dict[str, Any], payload: dict[str, Any], values: dict[str, Any],
     adapter: Any, url: str, timeout: float,
@@ -3485,8 +3544,7 @@ async def _post_admission_terminal(
                 _post_json_response(url, payload, remaining), timeout=remaining
             )
         except Exception as exc:
-            # Python 3.9/3.10 asyncio.TimeoutError is not built-in TimeoutError.
-            if not (isinstance(exc, asyncio.TimeoutError) or _terminal_delivery_retryable(exc)):
+            if not _admission_ack_retryable(stage, payload, exc):
                 raise
             event_id = payload.get("event_id")
             if not isinstance(event_id, str) or not event_id.strip():
@@ -3498,9 +3556,7 @@ async def _post_admission_terminal(
                                 max(0.0, deadline + timeout - time.monotonic()))
             if replay_budget <= 0:
                 raise
-            result = await asyncio.wait_for(
-                _post_json_response(url, payload, replay_budget), timeout=replay_budget
-            )
+            result = await _replay_admission_terminal(stage, attempt, url, payload, replay_budget)
         return result, attempt
     except BaseException:
         if attempt is not None:
@@ -10925,7 +10981,8 @@ def _get_headers(url: str) -> dict[str, str]:
 def _is_sensitive_sidecar_path(path: str) -> bool:
     normalized = str(path or "").rstrip("/")
     return (
-        normalized.endswith("/card/actions")
+        normalized.endswith("/events/resolve-terminal")
+        or normalized.endswith("/card/actions")
         or normalized.endswith("/recall/schedule")
         or "/interactions/" in normalized
         or ("/messages/" in normalized and normalized.endswith("/summary"))
