@@ -4,7 +4,7 @@ import os
 import time
 import pytest
 from hermes_feishu_card.session_store import SessionStore
-from hermes_feishu_card.session import CardSession
+from hermes_feishu_card.session import CardSession, PendingNativeCompaction
 
 
 def save(store):
@@ -49,7 +49,7 @@ def test_task_presentation_state_is_ephemeral_and_does_not_change_checkpoint_sch
     store = SessionStore(tmp_path)
     value = CardSession('conversation', 'turn', 'chat')
     value.presentation_state = 'reconnecting'
-    value.pending_native_compaction = ('handoff', 'om_fixture', None, 5)
+    value.pending_native_compaction = PendingNativeCompaction('om_fixture', None, 5, 'handoff')
     value.legacy_terminal_fingerprint = 'a' * 64
     store.save('turn', value, 'om_fixture', None, '', {}, 'fixture_client')
     payload = json.loads(next(store.root.glob('*.json')).read_text())

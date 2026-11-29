@@ -26,7 +26,7 @@ class VisibleCards:
 
     async def send_card(self, *args, **kwargs):
         message_id = f"om_synthetic_card_{len(self.cards)}"
-        self.cards[message_id] = {}
+        self.cards[message_id] = args[1]
         return message_id
 
     async def update_card_message(self, message_id, card):
@@ -103,6 +103,9 @@ def bind_native_receipts(harness, monkeypatch, port, outcome, finalize_obligatio
 
 @pytest.mark.parametrize("harness", [(V0226_FIXTURE, True)], indirect=True)
 @pytest.mark.parametrize(("fault", "diagnostic"), [
+    ("slow_patch", "ack-transport-disconnected/resolution-not-applied"),
+    ("slow_recovery", "ack-transport-disconnected/resolution-not-applied"),
+    ("failed_recovery_notice", "ack-transport-disconnected/resolution-not-applied"),
     ("ack_bypassed", "ack-transport-disconnected/resolution-not-applied"),
     ("compaction_failure", "ack-transport-disconnected/resolution-not-applied"),
     ("partial_stream", "ack-transport-disconnected/resolution-not-applied"),
@@ -135,7 +138,8 @@ async def test_background_delivery_fault(harness, monkeypatch, caplog, fault, di
     resolutions = []
     inject_fault = True
     invalid = fault in {"invalid_envelope", "outer_error", "nested_error", "wrong_digest", "nested_wrong_event"}
-    missed = invalid or fault in {"before_handler", "all_routes_down", "empty_retry_missed", "native_failed", "ack_bypassed", "partial_stream", "compaction_failure",
+    slow = fault in {"slow_patch", "slow_recovery", "failed_recovery_notice"}
+    missed = slow or invalid or fault in {"before_handler", "all_routes_down", "empty_retry_missed", "native_failed", "ack_bypassed", "partial_stream", "compaction_failure",
                        "native_unknown", "retry_after_failure", "no_ledger", "late_native_failure", "invalid_envelope"}
     outcome = ["failure" if fault in {"native_failed", "retry_after_failure", "no_ledger", "late_native_failure", "partial_stream"}
                else "lost_ack" if fault == "native_unknown" else "success"]
@@ -151,6 +155,19 @@ async def test_background_delivery_fault(harness, monkeypatch, caplog, fault, di
         async def untracked_success(**kwargs):
             return SimpleNamespace(success=True, message_id="unverified")
         monkeypatch.setattr(harness.adapter, "_send_with_retry", untracked_success)
+    if slow:
+        update = port.update_card_message
+        async def pending_write(mid, card):
+            if (port.containing(harness.body) and harness.body in json.dumps(card, ensure_ascii=False)
+                    and terminal_posts):
+                await release.wait()
+                if fault != "slow_patch":
+                    raise OSError("synthetic failed terminal PATCH")
+            if (fault == "failed_recovery_notice" and mid == "om_synthetic_card_1"
+                    and "已转原生回复" in json.dumps(card, ensure_ascii=False)):
+                raise OSError("synthetic refused second notice")
+            await update(mid, card)
+        monkeypatch.setattr(port, "update_card_message", pending_write)
     if fault == "compaction_failure":
         update = port.update_card_message
         async def fail_notice(message_id, card):
@@ -237,6 +254,25 @@ async def test_background_delivery_fault(harness, monkeypatch, caplog, fault, di
         assert len(terminal_posts) == (1 if fault == "first_empty" else 2)
         original = terminal_posts[0]
         assert all(p == original for p in terminal_posts)
+        if slow:
+            try:
+                await wait_until(lambda: app[DIAGNOSTICS_KEY].get("last_stream_compaction") == "awaiting-card-write")
+                assert harness.native == [harness.body] and port.containing(harness.body) == 1
+            finally:
+                release.set()
+            async def settled():
+                while app[DIAGNOSTICS_KEY].get("last_stream_compaction") not in {"delivered", "partial"}:
+                    await asyncio.sleep(.01)
+            await asyncio.wait_for(settled(), 15)
+            assert len(port.cards) == (1 if fault == "slow_patch" else 2)
+            remaining = int(fault == "failed_recovery_notice")
+            assert port.containing(harness.body) == remaining and harness.native == [harness.body]
+            assert port.containing("已转原生回复") == len(port.cards) - remaining
+            updates = port.update_count
+            descriptor = (await harness.real_post(url + "/resolve-terminal", original, 3))["terminal_resolution"]["native_handoff"]
+            assert all(await asyncio.gather(*(hooks._ack_native_handoff(descriptor) for _ in range(2))))
+            assert port.update_count == updates and harness.native == [harness.body]
+            return
         if fault == "late_native_failure":
             release.set()
             await asyncio.wait_for(resolved_late.wait(), 3)

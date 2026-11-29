@@ -157,7 +157,7 @@ from .render import (
 )
 from .process import state_dir
 from .session import (
-    LEGACY_TERMINAL_RECEIPT_TTL_SECONDS, CardSession, PendingReopenCreate,
+    LEGACY_TERMINAL_RECEIPT_TTL_SECONDS, CardSession, PendingNativeCompaction, PendingReopenCreate,
     recent_legacy_terminal_receipts,
 )
 from .text import normalize_stream_text
@@ -3542,45 +3542,65 @@ async def _native_handoff_ack(request: web.Request) -> web.Response:
 
 
 async def _compact_confirmed_stream(app, record):
-    if record.delivery_state != "acked":
+    if record.delivery_state != "acked" or time.time() > record.expires_at:
         return
-    for key, owner in list(app[SESSIONS_KEY].items()):
+    for key, owner in app[SESSIONS_KEY].items():
         binding = owner.pending_native_compaction
-        if binding is None or binding[0] != record.handoff_id:
+        if binding is None or binding.handoff_id != record.handoff_id:
             continue
-        _, message_id, bot_id, sequence = binding
-        # Claim this display update before yielding. An ACK replay cannot
-        # enqueue a second PATCH. Original terminal work owns the card first.
+        # Consume once before yielding. The sidecar owns this task even if the
+        # ACK connection closes during a slow write or its recovery create.
         owner.pending_native_compaction = None
-
-        def current():
-            return (app[SESSIONS_KEY].get(key) is owner and owner.last_sequence == sequence
-                    and app[FEISHU_MESSAGE_IDS_KEY].get(key) == message_id
-                    and app[MESSAGE_BOT_IDS_KEY].get(key) == bot_id
-                    and owner.status == "completed" and owner.pending_reopen_create is None
-                    and not owner.active_interaction and not owner.display_segment
-                    and derive_native_handoff_content_hash(owner.answer_text) == record.content_hash)
-
-        controller = app[FLUSH_CONTROLLERS_KEY].get(key)
-        if controller is not None and not await controller.drain(_final_drain_timeout_seconds(app, key)):
-            app[DIAGNOSTICS_KEY]["last_stream_compaction"] = "pending-card-write"
-            return
-        if not current():
-            app[DIAGNOSTICS_KEY]["last_stream_compaction"] = "owner-changed"
-            return
-        compact = copy.copy(owner)
-        compact.answer_text = "已转原生回复"
-        compact.terminal_disposition = "native_fallback"
-        result = _render_session_card_result_for_app(app, compact, session_key=key)
-        updated = result.disposition == "card" and await _update_card_for_app(
-            app, message_id, result.card, bot_id, is_current=current
-        )
-        if updated and current():
-            owner.answer_text = compact.answer_text
-            owner.terminal_disposition = compact.terminal_disposition
-            _checkpoint_session(app, key, owner.route_profile_id)
-        app[DIAGNOSTICS_KEY]["last_stream_compaction"] = "delivered" if updated else "unconfirmed"
+        original_write = app[NATIVE_HANDOFF_CURRENT_REPAIRS_KEY].get(record.handoff_id)
+        task = asyncio.create_task(_finish_stream_compaction(app, key, owner, binding, record, original_write))
+        _track_native_handoff_repair_task(app, record.handoff_id, task)
+        await asyncio.shield(task)
         return
+
+
+async def _finish_stream_compaction(app, key, owner, binding, record, original_write):
+    if original_write is not None:
+        app[DIAGNOSTICS_KEY]["last_stream_compaction"] = "awaiting-card-write"
+        # Completion (including an error in optional post-write work) releases
+        # the original writer. Its actual recovery receipt supplies the target.
+        await asyncio.wait((original_write,))
+
+    def current():
+        return (app[SESSIONS_KEY].get(key) is owner and owner.last_sequence == binding.sequence
+                and app[FEISHU_MESSAGE_IDS_KEY].get(key) == binding.message_id
+                and app[MESSAGE_BOT_IDS_KEY].get(key) == binding.bot_id
+                and owner.status == "completed" and owner.pending_reopen_create is None
+                and not owner.active_interaction and not owner.display_segment
+                and derive_native_handoff_content_hash(owner.answer_text) == record.content_hash)
+
+    if not current():
+        app[DIAGNOSTICS_KEY]["last_stream_compaction"] = "owner-changed"
+        return
+    compact = copy.copy(owner)
+    compact.answer_text = "已转原生回复"
+    compact.terminal_disposition = "native_fallback"
+    result = _render_session_card_result_for_app(app, compact, session_key=key)
+    targets = [binding.message_id]
+    if binding.recovery_message_id and binding.recovery_message_id != binding.message_id:
+        targets.append(binding.recovery_message_id)
+    updated = []
+    for target in targets:
+        def still_ours(message_id=target):
+            return current() and not any(
+                candidate == message_id and other_key != key
+                for other_key, candidate in app[FEISHU_MESSAGE_IDS_KEY].items()
+            )
+        if result.disposition == "card" and await _update_card_for_app(
+            app, target, result.card, binding.bot_id, is_current=still_ours
+        ):
+            updated.append(target)
+    if binding.message_id in updated and current():
+        owner.answer_text = compact.answer_text
+        owner.terminal_disposition = compact.terminal_disposition
+        _checkpoint_session(app, key, owner.route_profile_id)
+    app[DIAGNOSTICS_KEY]["last_stream_compaction"] = (
+        "delivered" if len(updated) == len(targets) else "partial" if updated else "unconfirmed"
+    )
 
 
 def _sync_acknowledged_native_handoff(
@@ -3757,7 +3777,13 @@ async def _reserve_native_delivery(request, event, session_key, payload):
             or not preview.apply(event)
             or _render_session_card_result_for_app(app, preview, session_key=session_key).disposition != "card"):
         return unknown, None
-    response, work = await _apply_event_locked(request, event, session_key=session_key)
+    binding = PendingNativeCompaction(app[FEISHU_MESSAGE_IDS_KEY][session_key], bot_id, event.sequence)
+
+    def remember_write(result):
+        if result.delivered and result.message_id != binding.message_id:
+            binding.recovery_message_id = result.message_id
+
+    response, work = await _apply_event_locked(request, event, session_key=session_key, on_terminal_write=remember_write)
     if _json_response_payload(response).get("applied") is not True:
         return response, work
 
@@ -3775,8 +3801,10 @@ async def _reserve_native_delivery(request, event, session_key, payload):
         target_hash=metadata["target_hash"], provisional_uuid_seed=metadata["provisional_uuid_seed"],
     )
     if record is not None and created:
-        owner.pending_native_compaction = (record.handoff_id, app[FEISHU_MESSAGE_IDS_KEY][session_key],
-                                           bot_id, event.sequence)
+        binding.handoff_id = record.handoff_id
+        owner.pending_native_compaction = binding
+        if work is not None:
+            _track_native_handoff_repair_task(app, record.handoff_id, work)
     app[DIAGNOSTICS_KEY]["last_stream_compaction"] = "awaiting-native-confirmation" if created else "unbound"
     return _native_disposition_response(record), work
 
@@ -3887,7 +3915,7 @@ async def _events(request: web.Request, *, resolve_terminal: bool = False) -> we
                 response, post_lock_task = await _reserve_native_delivery(request, event, session_key, payload)
             elif delivery_receipt is not None:
                 response, post_lock_task = await _apply_event_locked(
-                    request, event, session_key=session_key, terminal_receipt=delivery_receipt
+                    request, event, session_key=session_key, on_terminal_write=delivery_receipt.set_result
                 )
             else:
                 response, post_lock_task = await _apply_event_locked(request, event, session_key=session_key)
@@ -3963,7 +3991,7 @@ async def _terminal_write_response(response, delivery_receipt, work, payload):
         await asyncio.wait((delivery_receipt, work), timeout=EVENT_ID_FENCE_WAIT_SECONDS,
                            return_when=asyncio.FIRST_COMPLETED)
         if delivery_receipt.done():
-            outcome = delivery_receipt.result()
+            outcome = delivery_receipt.result().outcome
     return web.json_response({"ok": True, "applied": outcome == "delivered",
                               "event_id": payload["event_id"], "request_digest": terminal_request_digest(payload),
                               "delivery": {"outcome": outcome}})
@@ -5034,7 +5062,7 @@ def _unconfirmed_reopen_handoff(app: web.Application, event: SidecarEvent, metad
     return _native_disposition_response(record)
 
 
-async def _apply_event_locked(request, event, *, session_key, advance_sequence=True, terminal_receipt=None):
+async def _apply_event_locked(request, event, *, session_key, advance_sequence=True, on_terminal_write=None):
     app = request.app
     key = session_key
     prior = app[SESSIONS_KEY].get(key)
@@ -5052,7 +5080,7 @@ async def _apply_event_locked(request, event, *, session_key, advance_sequence=T
                 retained_aliases[table] = {alias: owner for alias, owner in app[table].items()
                                            if alias == key or owner == key}
     result = await _apply_event_locked_inner(
-        request, event, session_key=session_key, advance_sequence=advance_sequence, terminal_receipt=terminal_receipt,
+        request, event, session_key=session_key, advance_sequence=advance_sequence, on_terminal_write=on_terminal_write,
     )
     # A refused/uncertain replacement create must not erase the previous
     # completed answer or let a later fallback reuse its original delivery UUID.
@@ -5085,7 +5113,7 @@ async def _apply_event_locked_inner(
     *,
     session_key: str,
     advance_sequence: bool = True,
-    terminal_receipt: asyncio.Future[str] | None = None,
+    on_terminal_write: Callable[[CardDeliveryResult], None] | None = None,
 ) -> tuple[web.Response, Any]:
     """Process event state inside the lock. Returns (response, post_lock_task).
 
@@ -6380,14 +6408,16 @@ async def _apply_event_locked_inner(
                     _AppTerminalTransport(request.app, latest_session, replay=bool(resume_terminal_state)),
                     is_current=lambda: session.display_segment.get("generation", 0) == owner_generation,
                 )
-                if terminal_receipt is not None and not terminal_receipt.done():
+                if on_terminal_write is not None:
                     outcome = "unknown"
                     if (terminal_outcome.updated and not terminal_outcome.superseded
                             and render_result.disposition in {"card", "segmented"} and not is_silence_or_fallback):
                         outcome = "delivered"
                     elif latest_session.terminal_delivery_state == "not_sent":
                         outcome = "not_sent"
-                    terminal_receipt.set_result(outcome)
+                    recovery = terminal_outcome.recovery
+                    target_id = recovery.message_id if recovery is not None else feishu_message_id
+                    on_terminal_write(CardDeliveryResult(target_id if outcome == "delivered" else None, outcome))
                 updated = terminal_outcome.updated
                 if terminal_outcome.superseded:
                     request.app[DIAGNOSTICS_KEY]["last_terminal_delivery"] = {

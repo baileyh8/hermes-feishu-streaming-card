@@ -10388,7 +10388,9 @@ async def test_double_response_loss_uses_target_bound_seed_then_relooks_up_for_a
             "media_files": [],
         }
     )
-    provisional = hook_runtime._HFC_NATIVE_HANDOFF_CONTEXT.get()
+    # Snapshot the provisional descriptor before the ledger consumes the
+    # shared binding (including any copy inherited by a worker thread).
+    provisional = dict(hook_runtime._HFC_NATIVE_HANDOFF_CONTEXT.get() or {})
     result = await adapter.send("oc_native", "exact terminal")
     sent_uuids = [call[3] for call in adapter.raw_calls]
     ledger.mark_delivered("obligation-private")
