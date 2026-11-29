@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import hashlib
+import json
 import math
 import re
 import time
@@ -22,6 +24,12 @@ SUPPORTED_EVENTS = {
     "interaction.failed",
     "subagent.updated",
 }
+
+
+def terminal_request_digest(payload: dict[str, Any]) -> str:
+    encoded = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False,
+                         allow_nan=False).encode("utf-8")
+    return hashlib.sha256(encoded).hexdigest()
 
 
 def completion_turn_outcome(result: Any) -> str | None:

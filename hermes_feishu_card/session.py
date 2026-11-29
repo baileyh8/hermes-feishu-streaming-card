@@ -215,6 +215,15 @@ class PendingReopenCreate:
 
 
 @dataclass
+class PendingNativeCompaction:
+    message_id: str
+    bot_id: str | None
+    sequence: int
+    handoff_id: str = ""
+    recovery_message_id: str | None = None
+
+
+@dataclass
 class CardSession:
     conversation_id: str
     message_id: str
@@ -284,6 +293,7 @@ class CardSession:
         default=None,
         repr=False,
     )
+    pending_native_compaction: PendingNativeCompaction | None = field(default=None, repr=False)
     display_segment: dict[str, Any] = field(default_factory=dict)
     # Non-empty only when the writable owner is the initial legacy receipt.
     # Persist rendered static text, never InteractionState or callback tokens.

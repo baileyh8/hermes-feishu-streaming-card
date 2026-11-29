@@ -1560,33 +1560,33 @@ class AppliedAttempt:
         if self.offer.state == "consumed":
             self.offer.abort()
 
+    def matches_request(self) -> bool:
+        return (
+            not self.spent
+            and asyncio.current_task() is self.task
+            and self.stage.get("_admission_claim") is self.offer
+            and self.stage.get("_admission_event") is self.event
+            and self.values.get("delivery_adapter") is self.adapter
+            and self.offer.state == "consumed"
+            and self.offer.adapter() is self.adapter
+            and getattr(self.adapter, "_app_id", None) == self.offer.app_id
+            and self.offer.target() is self.event
+            and _route(self.event, self.offer.route[0]) == self.offer.route
+            and _offer_binding(self.offer) == self.binding
+            and _attempt_fingerprint(self.stage, self.payload, self.values) == self.fingerprint
+        )
+
     def consume(self, response: Any) -> bool:
-        if self.spent:
-            return False
-        self.spent = True
         try:
-            if (
-                not isinstance(response, dict)
-                or response.get("ok") is not True
-                or response.get("applied") is not True
-                or asyncio.current_task() is not self.task
-                or self.stage.get("_admission_claim") is not self.offer
-                or self.stage.get("_admission_event") is not self.event
-                or self.values.get("delivery_adapter") is not self.adapter
-                or self.offer.state != "consumed"
-                or self.offer.adapter() is not self.adapter
-                or getattr(self.adapter, "_app_id", None) != self.offer.app_id
-                or self.offer.target() is not self.event
-                or _route(self.event, self.offer.route[0]) != self.offer.route
-                or _offer_binding(self.offer) != self.binding
-                or _attempt_fingerprint(self.stage, self.payload, self.values) != self.fingerprint
-            ):
+            if (not isinstance(response, dict) or response.get("ok") is not True
+                    or response.get("applied") is not True or not self.matches_request()):
                 return False
             self.offer.state = "acknowledged"
             return True
         except Exception:
             return False
         finally:
+            self.spent = True
             self.referents = ()
 
 

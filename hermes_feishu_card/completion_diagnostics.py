@@ -24,13 +24,28 @@ STAGE_REASONS = frozenset({
     "payload-unavailable",
     "exception",
 })
+_TRANSPORT_REASONS = frozenset({
+    "ack-transport-error",
+    "ack-transport-timeout",
+    "ack-transport-disconnected",
+    "ack-transport-incomplete-read",
+    "ack-transport-invalid-json",
+    "ack-transport-refused",
+    "ack-transport-reset",
+})
+_RESOLUTION_REASONS = frozenset(
+    f"{reason}/resolution-{outcome}"
+    for reason in (*_TRANSPORT_REASONS, "ack-empty-response")
+    for outcome in ("applied", "not-applied", "unreachable", "unconfirmed", "budget-exhausted")
+)
 ATTEMPT_REASONS = frozenset({
+    *_RESOLUTION_REASONS,
     "ack-base-seam-unverified",
     "ack-not-applied",
     "ack-not-capable",
     "ack-not-exact-scope",
     "ack-stage-invalidated",
-    "ack-transport-error",
+    *_TRANSPORT_REASONS,
     "consume-adapter-mismatch",
     "consume-authority-stale",
     "consume-base-seam-unverified",

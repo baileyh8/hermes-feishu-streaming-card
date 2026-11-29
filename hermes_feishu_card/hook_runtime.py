@@ -8,6 +8,7 @@ from contextvars import ContextVar
 from dataclasses import dataclass, replace
 from datetime import datetime
 from hashlib import sha256
+from http.client import IncompleteRead, RemoteDisconnected
 from ipaddress import ip_address
 import importlib
 import inspect
@@ -55,7 +56,7 @@ from .command_cards import (
     hfc_command_result_title as _hfc_command_result_title,
     hfc_command_result_template as _hfc_command_result_template,
 )
-from .events import completion_turn_outcome
+from .events import completion_turn_outcome, terminal_request_digest
 from .event_auth import (
     sign_event_request,
     sign_native_handoff_ack_request,
@@ -3171,6 +3172,9 @@ def _exact_terminal_payload(
             }
         )
     data["native_handoff"] = handoff
+    if (getattr(stage.get("_admission_event"), "internal", False) is True
+            and is_exact_native_text_scope(data)):
+        data["require_delivery_receipt"] = True
     return payload
 
 
@@ -3402,8 +3406,11 @@ async def prepare_exact_base_final_delivery(
                     return fallback
             else:
                 result = await _post_json_ordered_response(event_url, payload, timeout)
-        except Exception:
-            diagnose_attempt(stage, "ack-transport-error")
+        except Exception as exc:
+            reason = (_admission_transport_reason(exc)
+                      if getattr(stage.get("_admission_event"), "internal", False) is True
+                      else "ack-transport-error")
+            diagnose_attempt(stage, reason)
             if ack_capable:
                 await _recover_terminal_with_remaining_budget(
                     stage, payload, event_url=event_url, timeout=timeout
@@ -3457,6 +3464,111 @@ async def prepare_exact_base_final_delivery(
             _HFC_EXACT_COMPLETION_STAGE.set(None)
 
 
+def _admission_ack_retryable(stage: dict[str, Any], payload: dict[str, Any], exc: Exception) -> bool:
+    if isinstance(exc, (IncompleteRead, json.JSONDecodeError, UnicodeDecodeError)):
+        return (getattr(stage.get("_admission_event"), "internal", False) is True
+                and is_exact_native_text_scope(payload.get("data")))
+    return isinstance(exc, asyncio.TimeoutError) or _terminal_delivery_retryable(exc)
+
+
+def _admission_transport_reason(exc: Exception) -> str:
+    # Only fixed categories reach diagnostics. URL errors may carry private URLs.
+    if isinstance(exc, urlerror.URLError):
+        exc = getattr(exc, "reason", exc)
+    if isinstance(exc, (TimeoutError, asyncio.TimeoutError)):
+        return "ack-transport-timeout"
+    if isinstance(exc, IncompleteRead):
+        return "ack-transport-incomplete-read"
+    if isinstance(exc, (json.JSONDecodeError, UnicodeDecodeError)):
+        return "ack-transport-invalid-json"
+    if isinstance(exc, RemoteDisconnected):
+        return "ack-transport-disconnected"
+    if isinstance(exc, ConnectionRefusedError):
+        return "ack-transport-refused"
+    if isinstance(exc, ConnectionResetError):
+        return "ack-transport-reset"
+    return "ack-transport-error"
+
+
+async def _replay_admission_terminal(stage, attempt, url, payload, replay_budget):
+    try:
+        replay = await asyncio.wait_for(
+            _post_json_response(url, payload, replay_budget), timeout=replay_budget
+        )
+    except Exception as exc:
+        if not _admission_ack_retryable(stage, payload, exc) or not _may_resolve_terminal(stage, attempt, payload):
+            raise
+        reason = _admission_transport_reason(exc)
+    else:
+        if replay is not None or not _may_resolve_terminal(stage, attempt, payload):
+            return replay
+        reason = "ack-empty-response"
+
+    return await _resolve_admission_terminal_ack(stage, attempt, url, payload, reason)
+
+
+def _may_resolve_terminal(stage, attempt, payload):
+    return (getattr(stage.get("_admission_event"), "internal", False) is True
+            and is_exact_native_text_scope(payload.get("data"))
+            and _HFC_EXACT_COMPLETION_STAGE.get() is stage and attempt.matches_request())
+
+
+async def _resolve_admission_terminal_ack(stage, attempt, url, payload, reason):
+    from .admission_completion import diagnose_attempt
+
+    # The resolver either replays the original receipt or reserves that event
+    # for native delivery. It shares the frozen attempt and its recovery budget.
+    budget = min(2.0, stage["_terminal_recovery_deadline"] - time.monotonic())
+    if budget <= 0:
+        diagnose_attempt(stage, f"{reason}/resolution-budget-exhausted")
+        raise asyncio.TimeoutError
+    try:
+        resolved = await asyncio.wait_for(
+            _post_json_response(_summary_base_url(url) + "/events/resolve-terminal", payload, budget),
+            timeout=budget,
+        )
+    except (IncompleteRead, json.JSONDecodeError, UnicodeDecodeError, urlerror.HTTPError):
+        diagnose_attempt(stage, f"{reason}/resolution-unconfirmed")
+        raise
+    except Exception:
+        diagnose_attempt(stage, f"{reason}/resolution-unreachable")
+        raise
+    receipt = resolved.get("terminal_resolution") if isinstance(resolved, dict) else None
+    if (not isinstance(receipt, dict)
+            or set(resolved) != {"ok", "event_id", "request_digest", "terminal_resolution"}
+            or resolved["ok"] is not True or resolved["event_id"] != payload["event_id"]
+            or resolved["request_digest"] != terminal_request_digest(payload)
+            or not attempt.matches_request() or not _valid_terminal_ack(receipt, payload)):
+        diagnose_attempt(stage, f"{reason}/resolution-unconfirmed")
+        return None
+    outcome = "resolution-applied" if receipt["applied"] else "resolution-not-applied"
+    if receipt.get("delivery") == {"outcome": "unknown"}:
+        outcome = "resolution-unconfirmed"
+    diagnose_attempt(stage, f"{reason}/{outcome}")
+    return receipt
+
+
+def _valid_terminal_ack(receipt, payload):
+    if (not isinstance(receipt, dict) or receipt.get("ok") is not True
+            or type(receipt.get("applied")) is not bool
+            or receipt.get("event_id", payload["event_id"]) != payload["event_id"]):
+        return False
+    if receipt["applied"] or "delivery" in receipt:
+        outcomes = ("delivered",) if receipt["applied"] else ("not_sent", "unknown")
+        return (set(receipt) == {"ok", "applied", "event_id", "request_digest", "delivery"}
+                and receipt["request_digest"] == terminal_request_digest(payload)
+                and any(receipt["delivery"] == {"outcome": outcome} for outcome in outcomes))
+    if (set(receipt) - {"ok", "applied", "event_id", "native_handoff", "disposition"}
+            or receipt.get("disposition", "native") != "native"):
+        return False
+    if "native_handoff" not in receipt:
+        return True
+    descriptor = _validated_native_handoff_descriptor(receipt["native_handoff"])
+    binding = _native_handoff_binding_from_payload(payload)
+    return (receipt.get("disposition") == "native" and descriptor is not None and binding is not None
+            and descriptor["uuid_seed"] == binding["uuid_seed"])
+
+
 async def _post_admission_terminal(
     stage: dict[str, Any], payload: dict[str, Any], values: dict[str, Any],
     adapter: Any, url: str, timeout: float,
@@ -3485,8 +3597,7 @@ async def _post_admission_terminal(
                 _post_json_response(url, payload, remaining), timeout=remaining
             )
         except Exception as exc:
-            # Python 3.9/3.10 asyncio.TimeoutError is not built-in TimeoutError.
-            if not (isinstance(exc, asyncio.TimeoutError) or _terminal_delivery_retryable(exc)):
+            if not _admission_ack_retryable(stage, payload, exc):
                 raise
             event_id = payload.get("event_id")
             if not isinstance(event_id, str) or not event_id.strip():
@@ -3498,9 +3609,15 @@ async def _post_admission_terminal(
                                 max(0.0, deadline + timeout - time.monotonic()))
             if replay_budget <= 0:
                 raise
-            result = await asyncio.wait_for(
-                _post_json_response(url, payload, replay_budget), timeout=replay_budget
-            )
+            result = await _replay_admission_terminal(stage, attempt, url, payload, replay_budget)
+        else:
+            if result is None and _may_resolve_terminal(stage, attempt, payload):
+                stage["_terminal_recovery_deadline"] = deadline + timeout
+                result = await _resolve_admission_terminal_ack(
+                    stage, attempt, url, payload, "ack-empty-response"
+                )
+        if payload.get("data", {}).get("require_delivery_receipt") is True and not _valid_terminal_ack(result, payload):
+            result = None
         return result, attempt
     except BaseException:
         if attempt is not None:
@@ -6366,24 +6483,25 @@ async def _recover_and_ack_provisional_native_handoff(
     return await _ack_native_handoff(descriptor)
 
 
-def _schedule_provisional_native_handoff_recovery(context: dict[str, Any]) -> None:
-    try:
-        loop = asyncio.get_running_loop()
-    except RuntimeError:
-        return
-    task = loop.create_task(_recover_and_ack_provisional_native_handoff(dict(context)))
-    _NATIVE_HANDOFF_ACK_TASKS.add(task)
-    task.add_done_callback(_NATIVE_HANDOFF_ACK_TASKS.discard)
+def _schedule_ledger_ack(loop, callback, payload):
+    def start():
+        task = loop.create_task(callback(payload))
+        _NATIVE_HANDOFF_ACK_TASKS.add(task)
+        task.add_done_callback(_NATIVE_HANDOFF_ACK_TASKS.discard)
 
-
-def _schedule_native_handoff_ack(descriptor: dict[str, Any]) -> None:
     try:
-        loop = asyncio.get_running_loop()
+        current = asyncio.get_running_loop()
     except RuntimeError:
-        return
-    task = loop.create_task(_ack_native_handoff(descriptor))
-    _NATIVE_HANDOFF_ACK_TASKS.add(task)
-    task.add_done_callback(_NATIVE_HANDOFF_ACK_TASKS.discard)
+        current = None
+    if loop is current:
+        start()
+    else:
+        try:
+            # Hermes also commits SQLite rows in asyncio.to_thread. Dispatch
+            # back to the loop that verified the native send.
+            loop.call_soon_threadsafe(start)
+        except RuntimeError:
+            pass  # The Gateway stopped. Keep the original answer.
 
 
 def _hfc_mark_delivery_ledger_delivered_then_ack(
@@ -6404,16 +6522,19 @@ def _hfc_mark_delivery_ledger_delivered_then_ack(
     expected_key = str(context.get("obligation_key") or "")
     if not expected_key or _native_handoff_obligation_key(obligation_id) != expected_key:
         return result
-    descriptor = _validated_native_handoff_descriptor(context.get("descriptor"))
-    if descriptor is None:
-        _HFC_NATIVE_HANDOFF_CONTEXT.set(None)
-        if context.get("provisional") is True:
-            _schedule_provisional_native_handoff_recovery(context)
-        return result
-    # Clear before spawning the ACK task so no later same-task send can reuse
-    # the descriptor after the ledger has become authoritative.
+    # to_thread copies ContextVars, but both Tasks refer to this same binding.
+    # Consume it on both sides before scheduling, even for an unverified send.
+    loop = context.pop("confirmed_send_loop", None)
+    delivery = dict(context)
+    context.clear()
     _HFC_NATIVE_HANDOFF_CONTEXT.set(None)
-    _schedule_native_handoff_ack(descriptor)
+    if loop is None:
+        return result
+    descriptor = _validated_native_handoff_descriptor(delivery.get("descriptor"))
+    if descriptor is not None:
+        _schedule_ledger_ack(loop, _ack_native_handoff, descriptor)
+    elif delivery.get("provisional") is True:
+        _schedule_ledger_ack(loop, _recover_and_ack_provisional_native_handoff, delivery)
     return result
 
 
@@ -6439,6 +6560,7 @@ def _hfc_mark_delivery_ledger_failed_then_clear(
                 # A failed row is terminal for this in-process attempt. The
                 # descriptor remains durable in sidecar for a later ledger retry,
                 # but must not leak to another send in the current task.
+                context.clear()
                 _HFC_NATIVE_HANDOFF_CONTEXT.set(None)
 
 
@@ -6583,12 +6705,16 @@ def finish_native_handoff_recovery(scope: Any) -> None:
 
 def _native_handoff_response_succeeded(adapter: Any, response: Any) -> bool:
     checker = getattr(adapter, "_response_succeeded", None)
-    if callable(checker):
-        try:
-            return bool(checker(response))
-        except Exception:
+    success = getattr(response, "success", None)
+    code = getattr(response, "code", 0)
+    try:
+        if type(code) is not int or code != 0 or (callable(success) and success() is not True):
             return False
-    return bool(response and getattr(response, "success", lambda: False)())
+        if callable(checker):
+            return checker(response) is True
+        return callable(success)
+    except Exception:
+        return False
 
 
 def _native_handoff_post_requires_text_fallback(adapter: Any, value: Any) -> bool:
@@ -6884,6 +7010,7 @@ async def _hfc_send_with_native_command_result_card(
         return result
     handoff_context = _native_handoff_for_send(self, chat_id, content, metadata)
     if handoff_context is not None and callable(original):
+        handoff_context.pop("confirmed_send_loop", None)
         descriptor = handoff_context["descriptor"]
         delivery_content = content
         if handoff_context.get("recovery") is True:
@@ -6923,7 +7050,7 @@ async def _hfc_send_with_native_command_result_card(
             _HFC_NATIVE_HANDOFF_SEND_TRACKER.reset(token)
         required = tracker.get("required") or {}
         fully_delivered = (
-            bool(getattr(result, "success", False))
+            getattr(result, "success", False) is True
             and bool(required)
             and all(value is True for value in required.values())
         )
@@ -6931,6 +7058,7 @@ async def _hfc_send_with_native_command_result_card(
             if handoff_context.get("recovery") is True:
                 _HFC_NATIVE_HANDOFF_CONTEXT.set(None)
             return _native_handoff_aggregate_failure(self, result, tracker)
+        handoff_context["confirmed_send_loop"] = asyncio.get_running_loop()
         obligation_key = str(handoff_context.get("obligation_key") or "")
         if obligation_key:
             # Hermes' delivery ledger owns the crash-safe ACK order. Its
@@ -10925,7 +11053,8 @@ def _get_headers(url: str) -> dict[str, str]:
 def _is_sensitive_sidecar_path(path: str) -> bool:
     normalized = str(path or "").rstrip("/")
     return (
-        normalized.endswith("/card/actions")
+        normalized.endswith("/events/resolve-terminal")
+        or normalized.endswith("/card/actions")
         or normalized.endswith("/recall/schedule")
         or "/interactions/" in normalized
         or ("/messages/" in normalized and normalized.endswith("/summary"))
@@ -10987,6 +11116,9 @@ def _open_json_request(req: request.Request, timeout: float) -> Any:
         with _open_sidecar_request(req, timeout) as response:
             body = response.read()
     except urlerror.HTTPError as exc:
+        if parse.urlsplit(req.full_url).path.rstrip("/").endswith("/events/resolve-terminal"):
+            exc.close()
+            raise
         try:
             body = exc.read()
         finally:
@@ -10997,7 +11129,7 @@ def _open_json_request(req: request.Request, timeout: float) -> Any:
             payload = json.loads(body.decode("utf-8"))
         except (UnicodeDecodeError, json.JSONDecodeError):
             raise exc
-        if not isinstance(payload, dict) or not isinstance(payload.get("ok"), bool):
+        if not isinstance(payload, dict) or payload.get("ok") is not False:
             raise exc
         return payload
     if not body:
