@@ -2,6 +2,12 @@
 
 ## 当前候选
 
+本分支目标版本为 `5.0.32`。后台任务完成后，卡片确认写入全文才抑制原生回复。写卡失败时，Hermes 仍可发送原生答案。 [发行说明](release-notes-v5.0.32.md)
+
+真实飞书桌面观察仅对应早期提交 `c1dd2aca`。最终修复的后台投递验证使用固定 Hermes 源码、签名 HTTP 回环和模拟收件端。最终版本的真实 Gateway/model、飞书 API 和桌面、Android、iOS 均未复测。
+
+## v5.0.31
+
 本分支目标版本为 `5.0.31`，适配 #553 报告的 Hermes `v0.23.4` 安装与 `Persistence` 准入契约，修复 #552 在 `interim_assistant_messages: true` 下流式卡片下方出现重复原生飞书回复的问题，并修复 macOS CI 固定夹具的 `/usr/bin/git` 校验。 [发行说明](release-notes-v5.0.31.md) · [PR #554](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/554)
 
 - 产品 PR 的最终提交 `4bfaeb6f` 首轮一次性通过全部 70 项 CI（含 `official-image-acceptance` `v0.23.4` `preserved`/`cleared`、Linux Python 3.9–3.14、macOS、Windows、上游兼容与 CodeQL）；独立验证覆盖官方 `v0.23.4` 隔离普通 wheel 安装/恢复/PM 切代、119+45 文件逐项漂移拒绝与 `#552` 六场景复现。 [CI](https://github.com/baileyh8/hermes-feishu-streaming-card/actions/runs/45572354976) · [PR #554](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/554)

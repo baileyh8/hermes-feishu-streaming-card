@@ -1,5 +1,9 @@
 # Changelog
 
+## v5.0.32
+
+- 后台任务完成后，卡片确认写入全文才抑制原生回复。写卡失败时，Hermes 仍可发送原生答案。原生失败时保留卡上已流出的全文。 [PR #557](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/557) · [发行说明](docs/release-notes-v5.0.32.md)
+
 ## v5.0.31
 
 - 兼容固定的 Hermes `v0.23.4` 源码（`8fc0374447313e276f6b9a2764bfc750190c966a`，schema 54，#553 / [PR #554](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/554)）：登记 `pm-0234` writer 与 launch 家族（含 `hermes_cli/profiles_run_elsewhere.py`）、新增 45 模块 `Persistence` 准入与渲染摘要校验（绑定 `persistence.authority.vocabulary.retry_input`）及 `v0.23.4` 官方镜像与上游 CI 门禁；保留未知/漂移源码与 `profiles_run_elsewhere` 标记 profile 的 fail-closed 拒绝。

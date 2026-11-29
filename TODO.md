@@ -1,5 +1,9 @@
 # Hermes Feishu Streaming Card — 主线任务清单
 
+## V5.0.32
+
+- 后台任务完成后，卡片确认写入全文才抑制原生回复。写卡失败时，Hermes 仍可发送原生答案。原生失败时保留卡上已流出的全文。 [PR #557](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/557) · [发行说明](docs/release-notes-v5.0.32.md)
+
 ## V5.0.31
 
 - #553 / [PR #554](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/554)：兼容 Hermes `v0.23.4`（`8fc037444731`，schema 54）的 `pm-0234` writer/launch 家族（含 `profiles_run_elsewhere.py`）与 45 模块 `Persistence` admission 校验（绑定 `retry_input`），并补齐官方镜像与源码门禁。
