@@ -6477,24 +6477,25 @@ async def _recover_and_ack_provisional_native_handoff(
     return await _ack_native_handoff(descriptor)
 
 
-def _schedule_provisional_native_handoff_recovery(context: dict[str, Any]) -> None:
-    try:
-        loop = asyncio.get_running_loop()
-    except RuntimeError:
-        return
-    task = loop.create_task(_recover_and_ack_provisional_native_handoff(dict(context)))
-    _NATIVE_HANDOFF_ACK_TASKS.add(task)
-    task.add_done_callback(_NATIVE_HANDOFF_ACK_TASKS.discard)
+def _schedule_ledger_ack(loop, callback, payload):
+    def start():
+        task = loop.create_task(callback(payload))
+        _NATIVE_HANDOFF_ACK_TASKS.add(task)
+        task.add_done_callback(_NATIVE_HANDOFF_ACK_TASKS.discard)
 
-
-def _schedule_native_handoff_ack(descriptor: dict[str, Any]) -> None:
     try:
-        loop = asyncio.get_running_loop()
+        current = asyncio.get_running_loop()
     except RuntimeError:
-        return
-    task = loop.create_task(_ack_native_handoff(descriptor))
-    _NATIVE_HANDOFF_ACK_TASKS.add(task)
-    task.add_done_callback(_NATIVE_HANDOFF_ACK_TASKS.discard)
+        current = None
+    if loop is current:
+        start()
+    else:
+        try:
+            # Hermes also commits SQLite rows in asyncio.to_thread. Dispatch
+            # back to the loop that verified the native send.
+            loop.call_soon_threadsafe(start)
+        except RuntimeError:
+            pass  # The Gateway stopped. Keep the original answer.
 
 
 def _hfc_mark_delivery_ledger_delivered_then_ack(
@@ -6515,19 +6516,19 @@ def _hfc_mark_delivery_ledger_delivered_then_ack(
     expected_key = str(context.get("obligation_key") or "")
     if not expected_key or _native_handoff_obligation_key(obligation_id) != expected_key:
         return result
-    if context.get("confirmed_send") is not True:
-        _HFC_NATIVE_HANDOFF_CONTEXT.set(None)
-        return result
-    descriptor = _validated_native_handoff_descriptor(context.get("descriptor"))
-    if descriptor is None:
-        _HFC_NATIVE_HANDOFF_CONTEXT.set(None)
-        if context.get("provisional") is True:
-            _schedule_provisional_native_handoff_recovery(context)
-        return result
-    # Clear before spawning the ACK task so no later same-task send can reuse
-    # the descriptor after the ledger has become authoritative.
+    # to_thread copies ContextVars, but both Tasks refer to this same binding.
+    # Consume it on both sides before scheduling, even for an unverified send.
+    loop = context.pop("confirmed_send_loop", None)
+    delivery = dict(context)
+    context.clear()
     _HFC_NATIVE_HANDOFF_CONTEXT.set(None)
-    _schedule_native_handoff_ack(descriptor)
+    if loop is None:
+        return result
+    descriptor = _validated_native_handoff_descriptor(delivery.get("descriptor"))
+    if descriptor is not None:
+        _schedule_ledger_ack(loop, _ack_native_handoff, descriptor)
+    elif delivery.get("provisional") is True:
+        _schedule_ledger_ack(loop, _recover_and_ack_provisional_native_handoff, delivery)
     return result
 
 
@@ -6553,6 +6554,7 @@ def _hfc_mark_delivery_ledger_failed_then_clear(
                 # A failed row is terminal for this in-process attempt. The
                 # descriptor remains durable in sidecar for a later ledger retry,
                 # but must not leak to another send in the current task.
+                context.clear()
                 _HFC_NATIVE_HANDOFF_CONTEXT.set(None)
 
 
@@ -7002,7 +7004,7 @@ async def _hfc_send_with_native_command_result_card(
         return result
     handoff_context = _native_handoff_for_send(self, chat_id, content, metadata)
     if handoff_context is not None and callable(original):
-        handoff_context["confirmed_send"] = False
+        handoff_context.pop("confirmed_send_loop", None)
         descriptor = handoff_context["descriptor"]
         delivery_content = content
         if handoff_context.get("recovery") is True:
@@ -7050,7 +7052,7 @@ async def _hfc_send_with_native_command_result_card(
             if handoff_context.get("recovery") is True:
                 _HFC_NATIVE_HANDOFF_CONTEXT.set(None)
             return _native_handoff_aggregate_failure(self, result, tracker)
-        handoff_context["confirmed_send"] = True
+        handoff_context["confirmed_send_loop"] = asyncio.get_running_loop()
         obligation_key = str(handoff_context.get("obligation_key") or "")
         if obligation_key:
             # Hermes' delivery ledger owns the crash-safe ACK order. Its

@@ -1,7 +1,10 @@
 """Synthetic background completion through Hermes drain/Base and the signed HTTP sidecar."""
 import asyncio
 import json
+import logging
 import sys
+from contextlib import nullcontext
+from functools import partial
 from types import SimpleNamespace
 from urllib.error import HTTPError
 
@@ -9,7 +12,7 @@ import pytest
 from aiohttp import ClientSession, web
 from aiohttp.test_utils import TestServer
 from test_session_authority_completion import (
-    Event, Source, V0226_FIXTURE, deliver, harness,  # noqa: F401
+    Event, Source, V0226_FIXTURE, deliver, functions, harness, load_sources,  # noqa: F401
 )
 
 from hermes_feishu_card import hook_runtime as hooks
@@ -48,12 +51,28 @@ class DisconnectServer(TestServer):
         return web.AppRunner(self.app, handler_cancellation=False)
 
 
-def bind_native_receipts(harness, monkeypatch, port, outcome):
+@pytest.fixture(scope="module")
+def finalize_obligation():
+    # Preserve the actual Base ledger boundary, including to_thread.
+    namespace = {"asyncio": asyncio, "logger": logging.getLogger(__name__)}
+    path = "gateway/platforms/base.py"
+    functions(load_sources(V0226_FIXTURE)[path], {"_finalize_delivery_obligation"}, namespace, path)
+    return namespace["_finalize_delivery_obligation"]
+
+
+def bind_native_receipts(harness, monkeypatch, port, outcome, finalize_obligation):
     adapter = harness.adapter
-    original_finalize = adapter._finalize_delivery_obligation
-    ledger = SimpleNamespace(_hfc_original_mark_delivered=lambda oid: None,
-                             _hfc_original_mark_failed=lambda oid: None)
+    ledger = SimpleNamespace(
+        RECOVERED_MARKER="Recovered: ",
+        _hfc_original_mark_delivered=lambda oid: harness.ledger.append(("delivered", oid, True)),
+        _hfc_original_mark_failed=lambda oid, error="": harness.ledger.append(("failed", oid, False)),
+        mark_delivered=hooks._hfc_mark_delivery_ledger_delivered_then_ack,
+        mark_failed=hooks._hfc_mark_delivery_ledger_failed_then_clear,
+        is_reconnect_only=lambda error: False,
+    )
     monkeypatch.setitem(sys.modules, "gateway.delivery_ledger", ledger)
+    monkeypatch.setitem(sys.modules, "gateway.dead_targets", SimpleNamespace(classify_dead_error=lambda error: None))
+    monkeypatch.setattr(adapter, "gateway_runner", SimpleNamespace(), raising=False)
 
     async def platform_send(self, **kwargs):
         if outcome[0] in {"success", "lost_ack"}:
@@ -75,17 +94,11 @@ def bind_native_receipts(harness, monkeypatch, port, outcome):
         assert port.containing(harness.body) == 1 or port.containing("prefix") == 1
         return await hooks._hfc_send_with_native_command_result_card(adapter, **kwargs)
 
-    async def finalize(oid, result, event, destination):
-        await original_finalize(oid, result, event, destination)
-        if result.success is True:
-            hooks._hfc_mark_delivery_ledger_delivered_then_ack(oid)
-        else:
-            hooks._hfc_mark_delivery_ledger_failed_then_clear(oid)
-
     monkeypatch.setattr(type(adapter), "_hfc_original_send", send_text, raising=False)
     monkeypatch.setattr(type(adapter), "_hfc_original_feishu_send_with_retry", platform_send, raising=False)
     monkeypatch.setattr(adapter, "_send_with_retry", send)
-    monkeypatch.setattr(adapter, "_finalize_delivery_obligation", finalize)
+    monkeypatch.setattr(adapter, "_finalize_delivery_obligation", partial(finalize_obligation, adapter))
+    monkeypatch.setattr(adapter, "send", send, raising=False)
 
 
 @pytest.mark.parametrize("harness", [(V0226_FIXTURE, True)], indirect=True)
@@ -114,7 +127,7 @@ def bind_native_receipts(harness, monkeypatch, port, outcome):
     ("empty_retry_unreachable", "ack-empty-response/resolution-unreachable"),
     ("empty_retry_wrong_event", "ack-empty-response/resolution-unconfirmed"),
 ])
-async def test_background_delivery_fault(harness, monkeypatch, caplog, fault, diagnostic):  # noqa: F811
+async def test_background_delivery_fault(harness, monkeypatch, caplog, fault, diagnostic, finalize_obligation):  # noqa: F811
     event = Event(source=Source(user_id="current-sender"),
                   message_id='["async_delegation","test-work",""]', internal=True)
     port = VisibleCards()
@@ -126,7 +139,7 @@ async def test_background_delivery_fault(harness, monkeypatch, caplog, fault, di
                        "native_unknown", "retry_after_failure", "no_ledger", "late_native_failure", "invalid_envelope"}
     outcome = ["failure" if fault in {"native_failed", "retry_after_failure", "no_ledger", "late_native_failure", "partial_stream"}
                else "lost_ack" if fault == "native_unknown" else "success"]
-    bind_native_receipts(harness, monkeypatch, port, outcome)
+    bind_native_receipts(harness, monkeypatch, port, outcome, finalize_obligation)
     if fault == "no_ledger":
         async def skip_record(*args):
             return None
@@ -274,23 +287,23 @@ async def test_background_delivery_fault(harness, monkeypatch, caplog, fault, di
             # Only the matching failed obligation can rebind this recipient.
             oid = "obligation-" + event.message_id
             target = original["chat_id"]
-            metadata = {"thread_id": original["thread_id"]}
             outcome[0] = "success"
-            for content in ("different", harness.body):
-                scope = await hooks.prepare_native_handoff_recovery(
-                    adapter=harness.adapter, obligation_id=oid, chat_id=target,
-                    thread_id=original["thread_id"], content="recovered", original_content=content)
-                try:
-                    if content != harness.body:
-                        assert not (hooks._HFC_NATIVE_HANDOFF_CONTEXT.get() or {}).get("recovery")
-                    else:
-                        assert scope is not None
-                        sent = await harness.adapter._send_with_retry(
-                            chat_id=target, content="recovered", reply_to=None, metadata=metadata)
-                        assert sent.success is True
-                        hooks._hfc_mark_delivery_ledger_delivered_then_ack(oid)
-                finally:
-                    hooks.finish_native_handoff_recovery(scope)
+            wrong = await hooks.prepare_native_handoff_recovery(
+                adapter=harness.adapter, obligation_id=oid, chat_id=target,
+                thread_id=original["thread_id"], content="recovered", original_content="different")
+            assert wrong is None
+            async def choose_adapter(row):
+                return harness.adapter
+            runner = SimpleNamespace(_obligation_adapter=choose_adapter,
+                                     _arm_flood_timers_for_waiting_rows=lambda: asyncio.sleep(0))
+            namespace = {"asyncio": asyncio, "logging": logging, "logger": logging.getLogger(__name__),
+                         "_log_suppressed": lambda *args, **kwargs: nullcontext()}
+            path = "gateway/run_startup.py"
+            functions(harness.rendered[path].decode(), {"_redeliver_claimed_obligations"}, namespace, path)
+            row = dict(obligation_id=oid, content=harness.body, chat_id=target, thread_id=original["thread_id"],
+                       platform="feishu", attempts=2, needs_marker=True)
+            assert await namespace["_redeliver_claimed_obligations"](runner, [row]) == 1
+            assert harness.ledger[-1] == ("delivered", oid, True)
         if missed:
             await wait_until(lambda: port.containing("已转原生回复") == 1)
             assert owner.terminal_disposition == "native_fallback"
