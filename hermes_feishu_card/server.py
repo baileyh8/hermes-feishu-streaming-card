@@ -48,7 +48,7 @@ from .delivery_policy import (
     NATIVE_DISPOSITION,
 )
 from .diagnostics import DiagnosticFinding, DiagnosticReport, build_diagnostic_report
-from .events import EventValidationError, SidecarEvent
+from .events import EventValidationError, SidecarEvent, terminal_request_digest
 from .interaction_input import (
     InteractionInputError, parse_choice,
     parse_form_action_name as _parse_form_action_name,
@@ -128,6 +128,7 @@ from .native_admission import (
     native_handoff_metadata as _native_handoff_metadata,
 )
 from .native_handoff import (
+    derive_native_handoff_content_hash,
     NativeHandoffRecord,
     NativeHandoffStore,
     NativeHandoffStoreError,
@@ -3536,7 +3537,50 @@ async def _native_handoff_ack(request: web.Request) -> web.Response:
             status=400,
         )
     _sync_acknowledged_native_handoff(request.app, record)
+    await _compact_confirmed_stream(request.app, record)
     return web.json_response({"ok": True, "acknowledged": changed})
+
+
+async def _compact_confirmed_stream(app, record):
+    if record.delivery_state != "acked":
+        return
+    for key, owner in list(app[SESSIONS_KEY].items()):
+        binding = owner.pending_native_compaction
+        if binding is None or binding[0] != record.handoff_id:
+            continue
+        _, message_id, bot_id, sequence = binding
+        # Claim this display update before yielding. An ACK replay cannot
+        # enqueue a second PATCH. Original terminal work owns the card first.
+        owner.pending_native_compaction = None
+
+        def current():
+            return (app[SESSIONS_KEY].get(key) is owner and owner.last_sequence == sequence
+                    and app[FEISHU_MESSAGE_IDS_KEY].get(key) == message_id
+                    and app[MESSAGE_BOT_IDS_KEY].get(key) == bot_id
+                    and owner.status == "completed" and owner.pending_reopen_create is None
+                    and not owner.active_interaction and not owner.display_segment
+                    and derive_native_handoff_content_hash(owner.answer_text) == record.content_hash)
+
+        controller = app[FLUSH_CONTROLLERS_KEY].get(key)
+        if controller is not None and not await controller.drain(_final_drain_timeout_seconds(app, key)):
+            app[DIAGNOSTICS_KEY]["last_stream_compaction"] = "pending-card-write"
+            return
+        if not current():
+            app[DIAGNOSTICS_KEY]["last_stream_compaction"] = "owner-changed"
+            return
+        compact = copy.copy(owner)
+        compact.answer_text = "已转原生回复"
+        compact.terminal_disposition = "native_fallback"
+        result = _render_session_card_result_for_app(app, compact, session_key=key)
+        updated = result.disposition == "card" and await _update_card_for_app(
+            app, message_id, result.card, bot_id, is_current=current
+        )
+        if updated and current():
+            owner.answer_text = compact.answer_text
+            owner.terminal_disposition = compact.terminal_disposition
+            _checkpoint_session(app, key, owner.route_profile_id)
+        app[DIAGNOSTICS_KEY]["last_stream_compaction"] = "delivered" if updated else "unconfirmed"
+        return
 
 
 def _sync_acknowledged_native_handoff(
@@ -3682,16 +3726,17 @@ async def _resolve_admission_terminal(request: web.Request) -> web.Response:
     if response.status != 200:
         return response
     payload = await request.json()
-    return web.json_response({"event_id": payload["event_id"],
+    return web.json_response({"ok": True, "request_digest": terminal_request_digest(payload),
+                              "event_id": payload["event_id"],
                               "terminal_resolution": _json_response_payload(response)})
 
 
-async def _close_stream_for_native(request, event, session_key):
+async def _reserve_native_delivery(request, event, session_key, payload):
     app = request.app
     owner = app[SESSIONS_KEY].get(session_key)
     # A missing receipt permits native delivery. Only close the same live
     # card; a missing, settled, replaced or differently routed owner is left alone.
-    native = web.json_response({"ok": True, "applied": False})
+    unknown = web.json_response({"ok": False, "error": "terminal receipt unavailable"}, status=409)
     if (owner is None or owner.status in {"completed", "failed"}
             or owner.pending_reopen_create is not None
             or session_key != _session_key(event) or owner.message_id != event.message_id
@@ -3699,14 +3744,41 @@ async def _close_stream_for_native(request, event, session_key):
             or not legacy_alias_owner_matches(owner, event)
             or event.sequence <= owner.last_sequence
             or not app[FEISHU_MESSAGE_IDS_KEY].get(session_key)):
-        return native, None
+        return unknown, None
     route = _resolve_route(request, event)
-    if route is None or (route.bot_id or None) != (app[MESSAGE_BOT_IDS_KEY].get(session_key) or None):
-        return native, None
-    fallback = replace(event, data={**event.data, "answer": "", "native_fallback": True,
-                                    "replace_streamed_answer": True})
-    _, work = await _apply_event_locked(request, fallback, session_key=session_key)
-    return native, work
+    bot_id = app[MESSAGE_BOT_IDS_KEY].get(session_key)
+    if route is None or (route.bot_id or None) != (bot_id or None):
+        return unknown, None
+
+    # The resolver can finish an ordinary card with the complete Base text.
+    # Do not pass a limit placeholder or overwrite a separate interaction owner.
+    preview = copy.deepcopy(owner)
+    if (owner.active_interaction or owner.display_segment or owner.legacy_owner_receipt
+            or not preview.apply(event)
+            or _render_session_card_result_for_app(app, preview, session_key=session_key).disposition != "card"):
+        return unknown, None
+    response, work = await _apply_event_locked(request, event, session_key=session_key)
+    if _json_response_payload(response).get("applied") is not True:
+        return response, work
+
+    # Keep the complete answer as the fallback for the reserved
+    # native send, including when Hermes cannot record an obligation.
+    metadata = _native_handoff_metadata(event)
+    if not _native_handoff_ack_capable(app, metadata, event):
+        app[DIAGNOSTICS_KEY]["last_stream_compaction"] = "unbound"
+        return _native_disposition_response(), work
+    record, created = _begin_native_handoff(
+        app, terminal_request_digest(payload), feishu_message_id=None, bot_id=None,
+        event_created_at=event.created_at, generation=metadata["generation"], ack_capable=True,
+        obligation_key=metadata["obligation_key"], content_hash=metadata["content_hash"],
+        plan_fingerprint=metadata["plan_fingerprint"], route=metadata["route"],
+        target_hash=metadata["target_hash"], provisional_uuid_seed=metadata["provisional_uuid_seed"],
+    )
+    if record is not None and created:
+        owner.pending_native_compaction = (record.handoff_id, app[FEISHU_MESSAGE_IDS_KEY][session_key],
+                                           bot_id, event.sequence)
+    app[DIAGNOSTICS_KEY]["last_stream_compaction"] = "awaiting-native-confirmation" if created else "unbound"
+    return _native_disposition_response(record), work
 
 
 async def _events(request: web.Request, *, resolve_terminal: bool = False) -> web.Response:
@@ -3805,7 +3877,7 @@ async def _events(request: web.Request, *, resolve_terminal: bool = False) -> we
             if resolve_terminal:
                 # We won the original event fence. Late POSTs must replay the
                 # native decision even when closing the stream schedules a PATCH.
-                response, post_lock_task = await _close_stream_for_native(request, event, session_key)
+                response, post_lock_task = await _reserve_native_delivery(request, event, session_key, payload)
             else:
                 response, post_lock_task = await _apply_event_locked(request, event, session_key=session_key)
         if isinstance(post_lock_task, RuntimeInteractionDeliveryReservation):

@@ -1,7 +1,9 @@
 """Synthetic background completion through Hermes drain/Base and the signed HTTP sidecar."""
 import asyncio
 import json
+import sys
 from types import SimpleNamespace
+from urllib.error import HTTPError
 
 import pytest
 from aiohttp import ClientSession, web
@@ -11,7 +13,7 @@ from test_session_authority_completion import (
 )
 
 from hermes_feishu_card import hook_runtime as hooks
-from hermes_feishu_card.server import SESSIONS_KEY, create_app
+from hermes_feishu_card.server import DIAGNOSTICS_KEY, SESSIONS_KEY, create_app
 
 
 class VisibleCards:
@@ -40,8 +42,68 @@ async def wait_until(check):
     await asyncio.wait_for(wait(), 3)
 
 
+class DisconnectServer(TestServer):
+    async def _make_runner(self, **kwargs):
+        # Match the production aiohttp runner: peer timeout does not cancel the handler.
+        return web.AppRunner(self.app, handler_cancellation=False)
+
+
+def bind_native_receipts(harness, monkeypatch, port, outcome):
+    adapter = harness.adapter
+    original_finalize = adapter._finalize_delivery_obligation
+    ledger = SimpleNamespace(_hfc_original_mark_delivered=lambda oid: None,
+                             _hfc_original_mark_failed=lambda oid: None)
+    monkeypatch.setitem(sys.modules, "gateway.delivery_ledger", ledger)
+
+    async def platform_send(self, **kwargs):
+        if outcome[0] in {"success", "lost_ack"}:
+            harness.native.append(kwargs["payload"])
+        return SimpleNamespace(success=lambda: outcome[0] == "success")
+
+    async def send_text(self, chat_id, content, reply_to, metadata):
+        receipt = await hooks._hfc_feishu_send_with_native_handoff_tracking(
+            self, chat_id=chat_id, msg_type="text", payload=content, reply_to=reply_to, metadata=metadata
+        )
+        return SimpleNamespace(success=receipt.success(), message_id="synthetic" if receipt.success() else "")
+
+    async def send(**kwargs):
+        context = hooks._HFC_NATIVE_HANDOFF_CONTEXT.get()
+        if context is None or context.get("provisional"):
+            if outcome[0] == "success":
+                harness.native.append(kwargs["content"])
+            return SimpleNamespace(success=outcome[0] == "success", message_id="synthetic")
+        assert port.containing(harness.body) == 1 or port.containing("prefix") == 1
+        return await hooks._hfc_send_with_native_command_result_card(adapter, **kwargs)
+
+    async def finalize(oid, result, event, destination):
+        await original_finalize(oid, result, event, destination)
+        if result.success is True:
+            hooks._hfc_mark_delivery_ledger_delivered_then_ack(oid)
+        else:
+            hooks._hfc_mark_delivery_ledger_failed_then_clear(oid)
+
+    monkeypatch.setattr(type(adapter), "_hfc_original_send", send_text, raising=False)
+    monkeypatch.setattr(type(adapter), "_hfc_original_feishu_send_with_retry", platform_send, raising=False)
+    monkeypatch.setattr(adapter, "_send_with_retry", send)
+    monkeypatch.setattr(adapter, "_finalize_delivery_obligation", finalize)
+
+
 @pytest.mark.parametrize("harness", [(V0226_FIXTURE, True)], indirect=True)
 @pytest.mark.parametrize(("fault", "diagnostic"), [
+    ("ack_bypassed", "ack-transport-disconnected/resolution-not-applied"),
+    ("compaction_failure", "ack-transport-disconnected/resolution-not-applied"),
+    ("partial_stream", "ack-transport-disconnected/resolution-not-applied"),
+    ("outer_error", "ack-transport-disconnected/resolution-unconfirmed"),
+    ("wrong_digest", "ack-transport-disconnected/resolution-unconfirmed"),
+    ("nested_error", "ack-transport-disconnected/resolution-unconfirmed"),
+    ("nested_wrong_event", "ack-transport-disconnected/resolution-unconfirmed"),
+    ("first_empty", "ack-empty-response/resolution-applied"),
+    ("native_failed", "ack-transport-disconnected/resolution-not-applied"),
+    ("native_unknown", "ack-transport-disconnected/resolution-not-applied"),
+    ("retry_after_failure", "ack-transport-disconnected/resolution-not-applied"),
+    ("no_ledger", "ack-transport-disconnected/resolution-not-applied"),
+    ("late_native_failure", "ack-transport-disconnected/resolution-unreachable"),
+    ("invalid_envelope", "ack-transport-disconnected/resolution-unconfirmed"),
     ("before_handler", "ack-transport-disconnected/resolution-not-applied"),
     ("after_handler", "ack-transport-disconnected/resolution-applied"),
     ("all_routes_down", "ack-transport-disconnected/resolution-unreachable"),
@@ -59,7 +121,30 @@ async def test_background_delivery_fault(harness, monkeypatch, caplog, fault, di
     terminal_posts = []
     resolutions = []
     inject_fault = True
-    missed = fault in {"before_handler", "all_routes_down", "empty_retry_missed"}
+    invalid = fault in {"invalid_envelope", "outer_error", "nested_error", "wrong_digest", "nested_wrong_event"}
+    missed = invalid or fault in {"before_handler", "all_routes_down", "empty_retry_missed", "native_failed", "ack_bypassed", "partial_stream", "compaction_failure",
+                       "native_unknown", "retry_after_failure", "no_ledger", "late_native_failure", "invalid_envelope"}
+    outcome = ["failure" if fault in {"native_failed", "retry_after_failure", "no_ledger", "late_native_failure", "partial_stream"}
+               else "lost_ack" if fault == "native_unknown" else "success"]
+    bind_native_receipts(harness, monkeypatch, port, outcome)
+    if fault == "no_ledger":
+        async def skip_record(*args):
+            return None
+        monkeypatch.setattr(harness.adapter, "_record_delivery_obligation", skip_record)
+    release = asyncio.Event()
+    resolved_late = asyncio.Event()
+    stream_body = "prefix" if invalid or fault == "partial_stream" else harness.body
+    if fault == "ack_bypassed":
+        async def untracked_success(**kwargs):
+            return SimpleNamespace(success=True, message_id="unverified")
+        monkeypatch.setattr(harness.adapter, "_send_with_retry", untracked_success)
+    if fault == "compaction_failure":
+        update = port.update_card_message
+        async def fail_notice(message_id, card):
+            if "已转原生回复" in json.dumps(card, ensure_ascii=False):
+                raise OSError("synthetic update failure")
+            await update(message_id, card)
+        monkeypatch.setattr(port, "update_card_message", fail_notice)
     secret = b"x" * 32
     app = create_app(port, event_auth_required=True, operations_transport_root_secret=secret)
     monkeypatch.setattr(hooks, "read_transport_root_secret", lambda: secret)
@@ -69,6 +154,18 @@ async def test_background_delivery_fault(harness, monkeypatch, caplog, fault, di
         payload = await request.json()
         if inject_fault and request.path == "/events/resolve-terminal":
             resolutions.append(payload)
+            if invalid:
+                receipt = {"ok": fault != "nested_error", "applied": True}
+                if fault == "nested_wrong_event":
+                    receipt["event_id"] = "other"
+                return web.json_response({"ok": fault != "outer_error", "event_id": payload["event_id"],
+                    "request_digest": "other" if fault == "wrong_digest" else hooks.terminal_request_digest(payload),
+                    "terminal_resolution": receipt}, status=503 if fault == "invalid_envelope" else 200)
+            if fault == "late_native_failure":
+                await release.wait()
+                response = await handler(request)
+                resolved_late.set()
+                return response
             if fault == "empty_retry_wrong_event":
                 return web.json_response({
                     "event_id": "other", "terminal_resolution": {"ok": True, "applied": True},
@@ -90,7 +187,7 @@ async def test_background_delivery_fault(harness, monkeypatch, caplog, fault, di
             await wait_until(lambda: owner.terminal_delivery_state == "delivered")
             assert owner.status == "completed"
             assert port.containing(harness.body) == 1
-            if empty_retry:
+            if empty_retry or fault == "first_empty":
                 return web.Response(status=200, body=b"")
             if fault == "truncated_ack":
                 partial = web.StreamResponse(headers={"Content-Length": "64"})
@@ -103,7 +200,7 @@ async def test_background_delivery_fault(harness, monkeypatch, caplog, fault, di
         return await handler(request)
 
     app.middlewares.append(drop)
-    async with TestServer(app) as server:
+    async with DisconnectServer(app) as server:
         url = str(server.make_url("/events"))
         config = SimpleNamespace(enabled=True, event_url=url, timeout_seconds=5)
         monkeypatch.setattr(hooks, "load_runtime_config", lambda: config)
@@ -111,18 +208,21 @@ async def test_background_delivery_fault(harness, monkeypatch, caplog, fault, di
 
         async def stream(runner, current, source):
             values = {"event": current, "source": source, "message_id": current.message_id,
-                      "text": harness.body}
+                      "text": stream_body}
             for kind in ("message.started", "answer.delta"):
                 response = await harness.real_post(url, hooks.build_event(kind, values), 3)
                 assert response["applied"] is True
-            await wait_until(lambda: port.containing(harness.body) == 1)
+            await wait_until(lambda: port.containing(stream_body) == 1)
 
         harness.before_response = stream
         await deliver(harness, event=event)
         assert harness.staged == [True]
-        assert len(terminal_posts) == 2
-        original, replay = terminal_posts
-        assert original == replay
+        assert len(terminal_posts) == (1 if fault == "first_empty" else 2)
+        original = terminal_posts[0]
+        assert all(p == original for p in terminal_posts)
+        if fault == "late_native_failure":
+            release.set()
+            await asyncio.wait_for(resolved_late.wait(), 3)
         assert resolutions == [original]
         assert [record.getMessage() for record in caplog.records
                 if record.name == "hermes_feishu_card.completion_diagnostics"] == [
@@ -130,6 +230,9 @@ async def test_background_delivery_fault(harness, monkeypatch, caplog, fault, di
         ]
         owner, = app[SESSIONS_KEY].values()
         assert len(port.cards) == 1
+        if invalid:
+            assert port.containing(harness.body) == 0 and harness.native == [harness.body]
+            return
         if fault == "all_routes_down":
             assert (owner.status, owner.terminal_delivery_state) == ("thinking", "idle")
             assert port.containing(harness.body) == 1
@@ -143,7 +246,53 @@ async def test_background_delivery_fault(harness, monkeypatch, caplog, fault, di
             assert port.containing(harness.body) == 1
             assert harness.native == [harness.body]
             return
+        if fault == "ack_bypassed":
+            assert harness.ledger[-1][-1] is True and not harness.native
+            assert port.containing(harness.body) == 1
+            return
+        if fault == "compaction_failure":
+            await wait_until(lambda: app[DIAGNOSTICS_KEY].get("last_stream_compaction") == "unconfirmed")
+            assert harness.native == [harness.body] and port.containing(harness.body) == 1
+            return
+        if fault == "partial_stream":
+            assert port.containing(harness.body) == 1 and not harness.native
+            assert harness.ledger[-1][-1] is False
+            return
+        if outcome[0] != "success":
+            # Recipient-side invariant from the original native failure reproduction.
+            assert port.containing(harness.body) + len(harness.native) >= 1
+            assert port.containing(harness.body) == 1
+            assert not port.containing("已转原生回复")
+            assert len(harness.native) == int(outcome[0] == "lost_ack")
+            if fault == "no_ledger":
+                assert not harness.ledger
+            else:
+                assert harness.ledger[-1][-1] is False
+            if fault != "retry_after_failure":
+                return
+
+            # Only the matching failed obligation can rebind this recipient.
+            oid = "obligation-" + event.message_id
+            target = original["chat_id"]
+            metadata = {"thread_id": original["thread_id"]}
+            outcome[0] = "success"
+            for content in ("different", harness.body):
+                scope = await hooks.prepare_native_handoff_recovery(
+                    adapter=harness.adapter, obligation_id=oid, chat_id=target,
+                    thread_id=original["thread_id"], content="recovered", original_content=content)
+                try:
+                    if content != harness.body:
+                        assert not (hooks._HFC_NATIVE_HANDOFF_CONTEXT.get() or {}).get("recovery")
+                    else:
+                        assert scope is not None
+                        sent = await harness.adapter._send_with_retry(
+                            chat_id=target, content="recovered", reply_to=None, metadata=metadata)
+                        assert sent.success is True
+                        hooks._hfc_mark_delivery_ledger_delivered_then_ack(oid)
+                finally:
+                    hooks.finish_native_handoff_recovery(scope)
         if missed:
+            await wait_until(lambda: port.containing("已转原生回复") == 1)
             assert owner.terminal_disposition == "native_fallback"
             assert port.containing("已转原生回复") == 1
             assert harness.native == [harness.body]
@@ -157,10 +306,17 @@ async def test_background_delivery_fault(harness, monkeypatch, caplog, fault, di
         assert (await harness.real_post(url, original, 3))["applied"] is applied
         resolution_url = url + "/resolve-terminal"
         receipt = await harness.real_post(resolution_url, original, 3)
-        assert receipt == {"event_id": original["event_id"],
-                           "terminal_resolution": {"ok": True, "applied": applied}}
+        assert receipt["ok"] is True and receipt["event_id"] == original["event_id"]
+        assert receipt["request_digest"] == hooks.terminal_request_digest(original)
+        assert receipt["terminal_resolution"]["ok"] is True
+        assert receipt["terminal_resolution"]["applied"] is applied
         conflict = {**original, "data": {**original["data"], "answer": "different"}}
-        assert (await harness.real_post(resolution_url, conflict, 3))["ok"] is False
+        with pytest.raises(HTTPError) as rejected:
+            await harness.real_post(resolution_url, conflict, 3)
+        assert rejected.value.code == 409
+        if missed:
+            descriptor = receipt["terminal_resolution"]["native_handoff"]
+            assert all(await asyncio.gather(*(hooks._ack_native_handoff(descriptor) for _ in range(2))))
         # An /events proof cannot authorize the separate settlement endpoint.
         body = json.dumps(original).encode()
         async with ClientSession() as client:

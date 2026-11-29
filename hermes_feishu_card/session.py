@@ -284,6 +284,7 @@ class CardSession:
         default=None,
         repr=False,
     )
+    pending_native_compaction: tuple[str, str, str | None, int] | None = field(default=None, repr=False)
     display_segment: dict[str, Any] = field(default_factory=dict)
     # Non-empty only when the writable owner is the initial legacy receipt.
     # Persist rendered static text, never InteractionState or callback tokens.
@@ -686,10 +687,8 @@ class CardSession:
                 self.answer_normalizer = StreamingTextNormalizer()
                 self.terminal_disposition = "native_fallback"
                 self.completion_notify_state = "sent"
-                if event.data.get("replace_streamed_answer") is True or not self.answer_text.strip():
+                if not self.answer_text.strip():
                     self.answer_text = "已转原生回复"
-                    if self.display_segment and event.data.get("replace_streamed_answer") is True:
-                        self.display_segment["answer"] = self.answer_text
             elif completed_answer.strip():
                 self.answer_text = completed_answer
             delivery_kind = event.data.get("delivery_kind")

@@ -25,7 +25,7 @@ MAX_RECORD_BYTES = 1024 * 1024
 MAX_RECORDS = 128
 RETENTION_SECONDS = 24 * 3600
 _EXCLUDED = {'tools', 'timeline', 'thinking_normalizer', 'answer_normalizer',
-             'active_interaction', 'approval_retirements', 'terminal_handoff_record', 'route_profile_id', '_process_activity',
+             'active_interaction', 'approval_retirements', 'terminal_handoff_record', 'pending_native_compaction', 'route_profile_id', '_process_activity',
              'presentation_state', 'observation', 'legacy_terminal_fingerprint', 'legacy_terminal_start_at',
              'legacy_route_thread_id', 'confirmed_legacy_terminal_receipts',
              'pending_reopen_create', 'restored_legacy_terminal', 'restored_unconfirmed_terminal',
