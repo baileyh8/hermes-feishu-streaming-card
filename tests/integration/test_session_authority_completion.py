@@ -36,6 +36,13 @@ V0226_FIXTURE = FIXTURE.with_name("session_authority_0226.json")
 ISSUE471_FIXTURE = FIXTURE.with_name("session_authority_9b904.json")
 
 
+def successful_post_receipt(payload):
+    if payload.get("data", {}).get("require_delivery_receipt") is True:
+        return {"ok": True, "applied": True, "delivery": {"outcome": "delivered"},
+                "event_id": payload["event_id"], "request_digest": h.terminal_request_digest(payload)}
+    return {"ok": True, "applied": True}
+
+
 def load_sources(fixture=FIXTURE):
     manifest = json.loads(fixture.read_text())
     compressed = fixture.with_suffix(".json.gz").read_bytes()
@@ -260,7 +267,7 @@ def harness(tmp_path, monkeypatch, request):
 
     async def post(url, payload, timeout):
         result.posts.append(payload)
-        return {"ok": True, "applied": True}
+        return successful_post_receipt(payload)
 
     monkeypatch.setattr(h, "_post_json_response", post)
     monkeypatch.setattr(h, "_native_handoff_plan_fingerprint", lambda _: "f" * 64)
@@ -1292,7 +1299,7 @@ async def test_rendered_start_hook_accepts_its_source_copy_before_completion(
         harness.posts.append(payload)
         if payload["event"] == "message.started":
             first_sent.set()
-        return {"ok": True, "applied": True}
+        return successful_post_receipt(payload)
 
     monkeypatch.setattr(h, "_post_json_response", post)
     monkeypatch.setattr(h, "_post_json", post)

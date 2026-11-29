@@ -168,7 +168,8 @@ async def test_background_delivery_fault(harness, monkeypatch, caplog, fault, di
         if inject_fault and request.path == "/events/resolve-terminal":
             resolutions.append(payload)
             if invalid:
-                receipt = {"ok": fault != "nested_error", "applied": True}
+                receipt = {"ok": fault != "nested_error", "applied": True, "delivery": {"outcome": "delivered"},
+                           "event_id": payload["event_id"], "request_digest": hooks.terminal_request_digest(payload)}
                 if fault == "nested_wrong_event":
                     receipt["event_id"] = "other"
                 return web.json_response({"ok": fault != "outer_error", "event_id": payload["event_id"],
@@ -181,7 +182,10 @@ async def test_background_delivery_fault(harness, monkeypatch, caplog, fault, di
                 return response
             if fault == "empty_retry_wrong_event":
                 return web.json_response({
-                    "event_id": "other", "terminal_resolution": {"ok": True, "applied": True},
+                    "ok": True, "event_id": "other", "request_digest": hooks.terminal_request_digest(payload),
+                    "terminal_resolution": {"ok": True, "applied": True, "event_id": payload["event_id"],
+                                            "request_digest": hooks.terminal_request_digest(payload),
+                                            "delivery": {"outcome": "delivered"}},
                 })
             if fault in {"all_routes_down", "all_acks_lost", "empty_retry_unreachable"}:
                 request.transport.close()
@@ -337,3 +341,91 @@ async def test_background_delivery_fault(harness, monkeypatch, caplog, fault, di
                                    headers=hooks._post_headers(url, body)) as response:
                 assert response.status == 401
         assert port.update_count == updates
+
+
+@pytest.mark.parametrize("harness", [(V0226_FIXTURE, True)], indirect=True)
+@pytest.mark.parametrize(("first_empty", "recovery"), [
+    (True, "not_sent"), (False, "not_sent"), (True, "unknown"), (True, "delivered"),
+])
+async def test_terminal_receipt_reports_the_platform_write(harness, monkeypatch, first_empty, recovery):
+    from hermes_feishu_card import server as sidecar
+    from hermes_feishu_card.feishu_client import FeishuAPIError
+
+    port = VisibleCards()
+    original_update = port.update_card_message
+    writes, creates, receipts = [], [], []
+    entered, release = asyncio.Event(), asyncio.Event()
+
+    async def update(mid, card):
+        if harness.body in json.dumps(card):
+            writes.append(mid)
+            entered.set()
+            await release.wait()
+            raise OSError("synthetic terminal PATCH refused")
+        await original_update(mid, card)
+
+    async def create(chat_id, card, **kwargs):
+        if harness.body in json.dumps(card):
+            creates.append(recovery)
+            if recovery != "delivered":
+                raise FeishuAPIError("synthetic recovery failure", outcome=recovery, retryable=False)
+        mid = f"om_synthetic_card_{len(port.cards)}"
+        port.cards[mid] = card
+        return mid
+
+    async def retry(app, mid, card, bot_id, is_current=None):
+        # Keep all write attempts and the real recovery create, omit backoff sleeps.
+        for _ in range(3):
+            if await sidecar._update_card_for_app(app, mid, card, bot_id, is_current=is_current):
+                return True
+        return False
+
+    secret = b"f" * 32
+    monkeypatch.setattr(hooks, "read_transport_root_secret", lambda: secret)
+    monkeypatch.setattr(port, "update_card_message", update)
+    monkeypatch.setattr(port, "send_card", create)
+    monkeypatch.setattr(sidecar, "_retry_terminal_update", retry)
+    app = create_app(port, event_auth_required=True, operations_transport_root_secret=secret)
+
+    @web.middleware
+    async def observe(request, handler):
+        payload = await request.json()
+        response = await handler(request)
+        if payload.get("event") == "message.completed":
+            receipts.append(json.loads(response.text))
+            if first_empty and request.path == "/events":
+                return web.Response(body=b"")
+        return response
+
+    app.middlewares.append(observe)
+    async with DisconnectServer(app) as server:
+        url = str(server.make_url("/events"))
+        monkeypatch.setattr(hooks, "load_runtime_config",
+                            lambda: SimpleNamespace(enabled=True, event_url=url, timeout_seconds=5))
+        monkeypatch.setattr(hooks, "_post_json_response", harness.real_post)
+
+        async def stream(runner, current, source):
+            values = {"event": current, "source": source, "message_id": current.message_id, "text": "prefix"}
+            for kind in ("message.started", "answer.delta"):
+                assert (await harness.real_post(url, hooks.build_event(kind, values), 3))["applied"] is True
+            await wait_until(lambda: port.containing("prefix") == 1)
+
+        harness.before_response = stream
+        event = Event(source=Source(user_id="current-sender"),
+                      message_id='["async_delegation","test-work",""]', internal=True)
+        delivery = asyncio.create_task(deliver(harness, event=event))
+        try:
+            await asyncio.wait_for(entered.wait(), 8)
+            assert not receipts and not delivery.done() and not harness.native
+        finally:
+            release.set()
+        await delivery
+        assert len(writes) == 12 and creates == [recovery]
+        first = receipts[0]
+        assert first["delivery"] == {"outcome": recovery}
+        assert first["applied"] is (recovery == "delivered")
+        assert len(receipts) == 1 + first_empty
+        if first_empty:
+            assert receipts[1]["terminal_resolution"] == first
+        assert port.containing(harness.body) == int(recovery == "delivered")
+        assert harness.native == ([] if recovery == "delivered" else [harness.body])

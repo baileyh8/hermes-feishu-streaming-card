@@ -3865,6 +3865,13 @@ async def _events(request: web.Request, *, resolve_terminal: bool = False) -> we
         if replay is not None:
             return replay
 
+    delivery_receipt = None
+    if (not resolve_terminal and event.event_id and event.event == "message.completed"
+            and event.data.get("require_delivery_receipt") is True and is_exact_native_text_scope(event.data)):
+        # Per original request: no lookup of a mutable session after awaiting
+        # delivery, and a replay shares the same event fence.
+        delivery_receipt = asyncio.get_running_loop().create_future()
+
     metrics.events_received += 1
     response_finalized = False
     cancelled_after_runtime_delivery = False
@@ -3878,8 +3885,14 @@ async def _events(request: web.Request, *, resolve_terminal: bool = False) -> we
                 # We won the original event fence. Late POSTs must replay the
                 # native decision even when closing the stream schedules a PATCH.
                 response, post_lock_task = await _reserve_native_delivery(request, event, session_key, payload)
+            elif delivery_receipt is not None:
+                response, post_lock_task = await _apply_event_locked(
+                    request, event, session_key=session_key, terminal_receipt=delivery_receipt
+                )
             else:
                 response, post_lock_task = await _apply_event_locked(request, event, session_key=session_key)
+        if delivery_receipt is not None:
+            response = await _terminal_write_response(response, delivery_receipt, post_lock_task, payload)
         if isinstance(post_lock_task, RuntimeInteractionDeliveryReservation):
             completion_task = asyncio.create_task(
                 _complete_runtime_interaction_delivery(request, post_lock_task)
@@ -3934,6 +3947,26 @@ async def _events(request: web.Request, *, resolve_terminal: bool = False) -> we
     if _event_is_terminal(event) and post_lock_task is None:
         cleanup_runtime_state(_cleanup_state_for_app(request.app), time.time())
     return response
+
+
+async def _terminal_write_response(response, delivery_receipt, work, payload):
+    receipt = _json_response_payload(response)
+    if response.status != 200 or receipt.get("ok") is not True or receipt.get("applied") is not True:
+        return response
+    outcome = "unknown"
+    if receipt.get("delivery") == {"outcome": "delivered"}:
+        # A cold create confirms its body and all required continuations inline.
+        outcome = "delivered"
+    elif work is not None:
+        # Wait outside the owner lock. The write completes before optional
+        # notices. A cancelled/failed worker or a deadline grants no receipt.
+        await asyncio.wait((delivery_receipt, work), timeout=EVENT_ID_FENCE_WAIT_SECONDS,
+                           return_when=asyncio.FIRST_COMPLETED)
+        if delivery_receipt.done():
+            outcome = delivery_receipt.result()
+    return web.json_response({"ok": True, "applied": outcome == "delivered",
+                              "event_id": payload["event_id"], "request_digest": terminal_request_digest(payload),
+                              "delivery": {"outcome": outcome}})
 
 
 def _event_has_runtime_admission(event: SidecarEvent) -> bool:
@@ -5001,7 +5034,7 @@ def _unconfirmed_reopen_handoff(app: web.Application, event: SidecarEvent, metad
     return _native_disposition_response(record)
 
 
-async def _apply_event_locked(request, event, *, session_key, advance_sequence=True):
+async def _apply_event_locked(request, event, *, session_key, advance_sequence=True, terminal_receipt=None):
     app = request.app
     key = session_key
     prior = app[SESSIONS_KEY].get(key)
@@ -5019,7 +5052,7 @@ async def _apply_event_locked(request, event, *, session_key, advance_sequence=T
                 retained_aliases[table] = {alias: owner for alias, owner in app[table].items()
                                            if alias == key or owner == key}
     result = await _apply_event_locked_inner(
-        request, event, session_key=session_key, advance_sequence=advance_sequence,
+        request, event, session_key=session_key, advance_sequence=advance_sequence, terminal_receipt=terminal_receipt,
     )
     # A refused/uncertain replacement create must not erase the previous
     # completed answer or let a later fallback reuse its original delivery UUID.
@@ -5052,6 +5085,7 @@ async def _apply_event_locked_inner(
     *,
     session_key: str,
     advance_sequence: bool = True,
+    terminal_receipt: asyncio.Future[str] | None = None,
 ) -> tuple[web.Response, Any]:
     """Process event state inside the lock. Returns (response, post_lock_task).
 
@@ -6346,6 +6380,14 @@ async def _apply_event_locked_inner(
                     _AppTerminalTransport(request.app, latest_session, replay=bool(resume_terminal_state)),
                     is_current=lambda: session.display_segment.get("generation", 0) == owner_generation,
                 )
+                if terminal_receipt is not None and not terminal_receipt.done():
+                    outcome = "unknown"
+                    if (terminal_outcome.updated and not terminal_outcome.superseded
+                            and render_result.disposition in {"card", "segmented"} and not is_silence_or_fallback):
+                        outcome = "delivered"
+                    elif latest_session.terminal_delivery_state == "not_sent":
+                        outcome = "not_sent"
+                    terminal_receipt.set_result(outcome)
                 updated = terminal_outcome.updated
                 if terminal_outcome.superseded:
                     request.app[DIAGNOSTICS_KEY]["last_terminal_delivery"] = {

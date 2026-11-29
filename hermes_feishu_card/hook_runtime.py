@@ -3172,6 +3172,9 @@ def _exact_terminal_payload(
             }
         )
     data["native_handoff"] = handoff
+    if (getattr(stage.get("_admission_event"), "internal", False) is True
+            and is_exact_native_text_scope(data)):
+        data["require_delivery_receipt"] = True
     return payload
 
 
@@ -3539,6 +3542,8 @@ async def _resolve_admission_terminal_ack(stage, attempt, url, payload, reason):
         diagnose_attempt(stage, f"{reason}/resolution-unconfirmed")
         return None
     outcome = "resolution-applied" if receipt["applied"] else "resolution-not-applied"
+    if receipt.get("delivery") == {"outcome": "unknown"}:
+        outcome = "resolution-unconfirmed"
     diagnose_attempt(stage, f"{reason}/{outcome}")
     return receipt
 
@@ -3548,9 +3553,11 @@ def _valid_terminal_ack(receipt, payload):
             or type(receipt.get("applied")) is not bool
             or receipt.get("event_id", payload["event_id"]) != payload["event_id"]):
         return False
-    if receipt["applied"]:
-        return (set(receipt) <= {"ok", "applied", "event_id", "delivery"}
-                and ("delivery" not in receipt or receipt["delivery"] == {"outcome": "delivered"}))
+    if receipt["applied"] or "delivery" in receipt:
+        outcomes = ("delivered",) if receipt["applied"] else ("not_sent", "unknown")
+        return (set(receipt) == {"ok", "applied", "event_id", "request_digest", "delivery"}
+                and receipt["request_digest"] == terminal_request_digest(payload)
+                and any(receipt["delivery"] == {"outcome": outcome} for outcome in outcomes))
     if (set(receipt) - {"ok", "applied", "event_id", "native_handoff", "disposition"}
             or receipt.get("disposition", "native") != "native"):
         return False
@@ -3609,8 +3616,7 @@ async def _post_admission_terminal(
                 result = await _resolve_admission_terminal_ack(
                     stage, attempt, url, payload, "ack-empty-response"
                 )
-        if (getattr(stage.get("_admission_event"), "internal", False) is True
-                and not _valid_terminal_ack(result, payload)):
+        if payload.get("data", {}).get("require_delivery_receipt") is True and not _valid_terminal_ack(result, payload):
             result = None
         return result, attempt
     except BaseException:
