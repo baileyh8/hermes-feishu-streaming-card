@@ -2,6 +2,12 @@
 
 ## Current candidate
 
+This branch targets `5.0.32`. Background tasks suppress the native reply only after confirmed card delivery. Hermes can still send the answer if the card write fails. [Release notes](release-notes-v5.0.32.en.md)
+
+The Feishu desktop observation applies only to the earlier commit `c1dd2aca`. The final fix uses pinned Hermes source, signed loopback HTTP and simulated recipients for delivery checks. Live Gateway/model execution, the Feishu API and desktop, Android and iOS clients have not been retested on the final release.
+
+## v5.0.31
+
 This branch targets `5.0.31`. It adapts HFC installation and `Persistence` admission verification to Hermes `v0.23.4` (#553), fixes duplicate native Feishu interim commentary replies below streamed cards under `interim_assistant_messages: true` (#552), and aligns CI fixed-tag fixture verification with `/usr/bin/git`. [Release notes](release-notes-v5.0.31.en.md) · [PR #554](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/554)
 
 - The implementation commit `4bfaeb6f` passed all 70 CI checks on the first attempt (including `official-image-acceptance` `v0.23.4` `preserved`/`cleared`, Linux Python 3.9–3.14, macOS, Windows, upstream compatibility, and CodeQL). Independent validation covered isolated ordinary-wheel install/restore/PM generation checks on official `v0.23.4`, per-file drift rejection across all 119 writer/launch and 45 admission modules, and a 6-case `#552` reproduction matrix. [CI](https://github.com/baileyh8/hermes-feishu-streaming-card/actions/runs/45572354976) · [PR #554](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/554)
