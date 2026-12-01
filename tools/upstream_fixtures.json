@@ -123,5 +123,10 @@
     "name": "Checkout Hermes v0.23.4",
     "path": ".upstream/0234",
     "ref": "8fc0374447313e276f6b9a2764bfc750190c966a"
+  },
+  {
+    "name": "Checkout Hermes v0.23.5",
+    "path": ".upstream/0235",
+    "ref": "a428f5344f777ccafe389c79d5b09384abef1437"
   }
 ]

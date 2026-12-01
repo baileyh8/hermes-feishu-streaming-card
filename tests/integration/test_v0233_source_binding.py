@@ -32,6 +32,7 @@ from hermes_feishu_card.install.source_layout import (
     read_peer_contract_sources,
 )
 from tests.integration.test_issue_500_notice_suppression import notice_path as notice_path
+from tests.integration.test_v0235_source_binding import pinned_v0235_root
 
 ENV_0232 = "HFC_UPSTREAM_0232_ROOT"
 ENV_0233 = "HFC_UPSTREAM_0233_ROOT"
@@ -487,16 +488,21 @@ async def test_pinned_v0233_traditional_chinese_review_uses_real_callback(notice
 
 
 @pytest.mark.parametrize("suppressed", [True, False])
-async def test_pinned_v0233_background_worker_delivers_its_own_result(notice_path, monkeypatch, suppressed):
+@pytest.mark.parametrize("version,answer", [("v0.23.3", ""), ("v0.23.5", "Fixture background result")])
+async def test_pinned_background_worker_delivers_its_own_result(notice_path, monkeypatch, suppressed, version, answer):
     from hermes_feishu_card import hook_runtime
 
-    root = _pinned_root(ENV_0233, COMMIT_0233, "v0.23.3")
+    root = pinned_v0235_root() if version == "v0.23.5" else _pinned_root(ENV_0233, COMMIT_0233, version)
     chat_id = "oc_group_1" if suppressed else "oc_group_allow"
     source = SimpleNamespace(platform="feishu", chat_id=chat_id, chat_type="group", thread_id="omt_bg")
     adapter = notice_path.adapter
     with _isolated_hermes_modules(root):
         from agent.i18n import t
+        from gateway.platforms.base import BasePlatformAdapter
         from gateway.run_background import GatewayBackgroundMixin
+
+        monkeypatch.setattr(adapter, "extract_media", BasePlatformAdapter.extract_media, raising=False)
+        monkeypatch.setattr(adapter, "extract_images", BasePlatformAdapter.extract_images, raising=False)
 
         class Gateway(GatewayBackgroundMixin):
             adapters = {"feishu": adapter}
@@ -525,7 +531,7 @@ async def test_pinned_v0233_background_worker_delivers_its_own_result(notice_pat
                 return {}
 
             async def _run_in_executor_with_context(self, _agent_run):
-                return {"final_response": ""}
+                return {"final_response": answer}
 
         gateway_module = ModuleType("gateway.run")
         gateway_module._load_gateway_config = dict
@@ -542,7 +548,9 @@ async def test_pinned_v0233_background_worker_delivers_its_own_result(notice_pat
         await runner._run_background_task_inner("Check the release", source, "bg_123456_abcdef", "om_bg")
 
     [notice] = notice_path.notices
-    assert notice["data"]["content"] == '✅ Background task complete\nPrompt: "Check the release"\n\n(No response generated)'
+    assert notice["data"]["content"] == (
+        '✅ Background task complete\nPrompt: "Check the release"\n\n' + (answer or "(No response generated)")
+    )
     assert notice["data"]["notice_kind"] == "background-task"
     assert notice["data"]["notice_terminal"] is True
     assert notice["data"]["reply_to_message_id"] == "om_bg"

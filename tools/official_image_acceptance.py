@@ -158,18 +158,27 @@ IMAGE_SPECS: dict[str, ImageSpec] = {
         "sha256:3bc37fd8546e90fc41fe0d29511b4052840c281617cbcec6093bfe03d86a4ad9",
         1149205543,
     ),
+    "v0.23.5": ImageSpec(
+        "v0.23.5",
+        "a428f5344f777ccafe389c79d5b09384abef1437",
+        "sha256:bc79a80fc9cb97521f4380c5d5b2ad88e2469e50fc1d5027339bbb42cc206854",
+        "sha256:e02c561e146cb9189ffaea3d6e9ff545abec6659400e96d6edf9e4d3897f26e9",
+        1148734233,
+    ),
 }
 
 # Images whose official writer admission requires the upstream config schema
 # to be migrated from FULL_SEED. The seed itself stays at version 50; the
 # official docker_config_migrate script performs the real upgrade to the
-# pinned image's own schema version (v0.23.0: 50 -> 52, v0.23.1/2: 50 -> 53, v0.23.3/4: 50 -> 54).
+# pinned image's own schema version (v0.23.0: 50 -> 52, v0.23.1/2: 50 -> 53,
+# v0.23.3 through v0.23.5: 50 -> 54).
 CONFIG_MIGRATION_TARGETS = {
     IMAGE_SPECS["v0.23.0"].source_sha: 52,
     IMAGE_SPECS["v0.23.1"].source_sha: 53,
     IMAGE_SPECS["v0.23.2"].source_sha: 53,
     IMAGE_SPECS["v0.23.3"].source_sha: 54,
     IMAGE_SPECS["v0.23.4"].source_sha: 54,
+    IMAGE_SPECS["v0.23.5"].source_sha: 54,
 }
 CONFIG_MIGRATION_SOURCE_SHAS = frozenset(CONFIG_MIGRATION_TARGETS)
 MIN_MIGRATED_CONFIG_VERSION = 52

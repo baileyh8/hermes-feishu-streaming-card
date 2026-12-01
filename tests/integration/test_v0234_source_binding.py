@@ -191,8 +191,7 @@ def test_v0234_cohort_and_store_signature_contracts():
     from hermes_feishu_card import admission_completion as ac, admission_topology_0226 as topology
 
     root = _pinned_root(ENV_0234, COMMIT_0234, "v0.23.4")
-    assert ac.SOURCE_COHORTS[-1] is ac._V0234_CORE_HASHES
-    assert ac.SOURCE_COHORTS[-1] == topology.CORE_HASHES_0234
+    assert any(cohort is topology.CORE_HASHES_0234 for cohort in ac.SOURCE_COHORTS)
     assert topology.SOURCE_HASHES_0234 in topology.TOPOLOGY_HASHES
     assert "persistence.authority.vocabulary" in topology.SOURCE_HASHES_0234
     assert "persistence.authority.vocabulary" in topology.OPTIONAL_MODULES_0234
@@ -287,12 +286,13 @@ def test_v0234_base_patch_roundtrip_requires_peers_and_restores(tmp_path):
 
 
 @contextmanager
-def _isolated_hermes_modules(root: Path):
-    """Import real v0.23.4 persistence/gateway modules in isolation and restore sys.modules."""
+def _isolated_hermes_modules(root: Path, *, extra_prefixes=()):
+    """Import pinned Hermes persistence/gateway modules and restore sys.modules."""
     prefixes = (
         "persistence", "persistence_assembly", "hermes_constants", "hermes_cli",
         "hermes_dir_acl", "hermes_yaml", "hermes_scope", "utils", "agent",
         "gateway", "cron", "session_rules", "storage_errors", "storage_user_copy",
+        *extra_prefixes,
     )
     saved_modules = {
         name: mod for name, mod in sys.modules.items()

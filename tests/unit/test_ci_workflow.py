@@ -74,6 +74,22 @@ def test_v0234_source_contracts_run_in_pinned_upstream_gate():
     assert "HFC_REQUIRE_0234_PIN" in FORWARD
 
 
+def test_v0235_source_contracts_run_in_pinned_upstream_gate():
+    jobs = yaml.safe_load((ROOT / ".github/workflows/tests.yml").read_text())["jobs"]
+    step = next(step for step in jobs["upstream-shards"]["steps"]
+                if step.get("name") == "Verify pinned upstream install, plugin, rate and PM contracts")
+    from tools.ci_run import FORWARD
+
+    expected = {
+        "HFC_REQUIRE_0235_PIN": "1",
+        "HFC_UPSTREAM_0235_ROOT": "${{ github.workspace }}/.upstream/0235",
+        "HFC_CONFIG_WRITER_0235_ROOT": "${{ github.workspace }}/.upstream/0235",
+    }
+    assert expected.items() <= step["env"].items()
+    assert expected.keys() <= FORWARD
+    assert "tests/integration/test_v0235_source_binding.py" in step["run"].split()
+
+
 def test_official_image_gate_covers_real_install_and_bytecode_states():
     workflow = yaml.safe_load((ROOT / ".github/workflows/tests.yml").read_text())
     job = workflow["jobs"]["official-image-acceptance"]
@@ -84,7 +100,7 @@ def test_official_image_gate_covers_real_install_and_bytecode_states():
     identities = {(case["image"], case["pyc_mode"]) for case in cases}
     assert len(identities) == len(cases)
     assert {image for image, _ in identities} == {
-        "v0.22.1", "v0.22.2", "v0.22.3", "v0.22.4", "v0.22.5", "v0.23.0", "v0.23.1", "v0.23.2", "v0.23.3", "v0.23.4"
+        "v0.22.1", "v0.22.2", "v0.22.3", "v0.22.4", "v0.22.5", "v0.23.0", "v0.23.1", "v0.23.2", "v0.23.3", "v0.23.4", "v0.23.5"
     }
     assert ("v0.22.5", "preserved") in identities
     assert ("v0.22.5", "cleared") in identities
@@ -98,6 +114,8 @@ def test_official_image_gate_covers_real_install_and_bytecode_states():
     assert ("v0.23.3", "cleared") in identities
     assert ("v0.23.4", "preserved") in identities
     assert ("v0.23.4", "cleared") in identities
+    assert ("v0.23.5", "preserved") in identities
+    assert ("v0.23.5", "cleared") in identities
     assert any(case["legacy"] for case in cases)
     assert "matrix.pyc_mode" in job["name"]
     windows = workflow["jobs"]["pytest-windows"]
@@ -283,6 +301,7 @@ def test_reusable_ci_checks_out_requested_ref_in_every_job():
         ".upstream/0232": "ae2a81ccc00e9b7c06301523e5bb09608397149c",
         ".upstream/0233": "caafe5389ae585ef77387a962aee05b1bcf17029",
         ".upstream/0234": "8fc0374447313e276f6b9a2764bfc750190c966a",
+        ".upstream/0235": "a428f5344f777ccafe389c79d5b09384abef1437",
         **{
             f".upstream/background_{baseline}": evidence["commit"]
             for baseline, evidence in json.loads(
