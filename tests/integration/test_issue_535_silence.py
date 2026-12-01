@@ -716,7 +716,8 @@ async def test_server_native_fallback_duplicate_and_late_terminal_do_not_trigger
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("allow_silence", [True, False])
-async def test_generated_queued_complete_hook_handles_empty_notification_no_reply(monkeypatch, allow_silence):
+@pytest.mark.parametrize("answer", ["", "~silent", "~silent~"])
+async def test_generated_queued_complete_hook_handles_silence(monkeypatch, allow_silence, answer):
     from hermes_feishu_card.install import patcher
 
     hook_runtime.reset_runtime_state()
@@ -754,7 +755,7 @@ async def test_generated_queued_complete_hook_handles_empty_notification_no_repl
         namespace,
     )
     runner = SimpleNamespace(
-        _is_intentional_silence=lambda dr, resp: hook_runtime.is_intentional_silence_result(dr, resp),
+        _is_intentional_silence=lambda dr, resp: resp == "" and dr.get("turn_exit_reason") == "notification_no_reply",
         _silence_allowed_for_source=lambda *_a: allow_silence,
     )
     source = SimpleNamespace(platform="feishu", chat_id="oc_1", thread_id="", user_id="ou_1")
@@ -764,8 +765,10 @@ async def test_generated_queued_complete_hook_handles_empty_notification_no_repl
         persist_user_display_kind="internal_notification" if allow_silence else None,
         reply_expected=False if allow_silence else True,
     )
-    delivery_result = {"final_response": "", "turn_exit_reason": "notification_no_reply", "failed": False}
-    streamed, response = await namespace["run"](runner, turn_ctx, delivery_result, "", False, delivery_result)
+    delivery_result = {"final_response": answer, "failed": False}
+    if not answer:
+        delivery_result["turn_exit_reason"] = "notification_no_reply"
+    streamed, response = await namespace["run"](runner, turn_ctx, delivery_result, answer, False, delivery_result)
     assert len(posted) == 1
     assert posted[0]["message_id"] == "om_qfirst"
     if allow_silence:
@@ -774,7 +777,7 @@ async def test_generated_queued_complete_hook_handles_empty_notification_no_repl
     else:
         assert streamed is False
         assert posted[0]["data"].get("native_fallback") is True
-    assert response == ""
+    assert response == answer
 
 
 @pytest.mark.asyncio

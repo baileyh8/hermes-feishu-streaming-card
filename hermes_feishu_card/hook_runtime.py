@@ -346,8 +346,9 @@ _SEND_LOCKS_GUARD = threading.Lock()
 _POST_FAILED = object()
 _PENDING_DELTAS: dict[tuple[int, str, str, str, str], _PendingDelta] = {}
 _PENDING_DELTAS_LOCK = threading.Lock()
+_TILDE_SILENT_MARKERS = frozenset({"~SILENT", "~SILENT~"})
 _LIVE_SILENT_MARKERS = frozenset({
-    "[SILENT]", "SILENT", "~SILENT", "~SILENT~", "NO_REPLY", "NO REPLY",
+    "[SILENT]", "SILENT", *_TILDE_SILENT_MARKERS, "NO_REPLY", "NO REPLY",
     "[静默]", "静默", "[沉默]", "沉默",
 })
 _SILENCE_MARKER_LENGTH_CAP = 64
@@ -2010,11 +2011,12 @@ def _queued_silence_verdict(local_vars: dict[str, Any]) -> str | None:
         delivery_result = local_vars.get("_delivery_result")
         first_response = local_vars.get("first_response")
         is_silence_fn = getattr(runner, "_is_intentional_silence", None)
-        is_silence = (
-            bool(is_silence_fn(delivery_result, first_response))
-            if callable(is_silence_fn)
-            else _is_intentional_silence_agent_result(delivery_result, first_response)
-        )
+        if callable(is_silence_fn):
+            is_silence = is_silence_fn(delivery_result, first_response)
+            if not is_silence and isinstance(first_response, str) and first_response.strip().upper() in _TILDE_SILENT_MARKERS:
+                is_silence = _is_intentional_silence_agent_result(delivery_result, first_response)
+        else:
+            is_silence = _is_intentional_silence_agent_result(delivery_result, first_response)
         if not is_silence:
             return None
         allowed_fn = getattr(runner, "_silence_allowed_for_source", None)
