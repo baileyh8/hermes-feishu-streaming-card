@@ -333,8 +333,8 @@ def test_official_actions_are_sha_pinned_to_node24_capable_releases():
         "actions/setup-python": "6d4fd22b20465ccc0f7354476588e8df7c9ca0e0",
         "actions/upload-artifact": "cf430e030ddbb5b0abf93d22962f4752f3646cd9",
         "actions/download-artifact": "9000827ccba6bdab643e8b6fd33ac0654aef8333",
-        "github/codeql-action/init": "33d7b85da1a04171e211befe2c739303b9a4c066",
-        "github/codeql-action/analyze": "33d7b85da1a04171e211befe2c739303b9a4c066",
+        "github/codeql-action/init": "915412ff23e8b7659517e607487dbeae018f2934",
+        "github/codeql-action/analyze": "915412ff23e8b7659517e607487dbeae018f2934",
     }
     workflow_paths = sorted((ROOT / ".github" / "workflows").glob("*.yml"))
 
