@@ -12,7 +12,7 @@ from types import ModuleType, SimpleNamespace
 import pytest
 
 from hermes_feishu_card import admission_completion, admission_topology_0226 as topology
-from hermes_feishu_card.install import decomposed_ownership
+from hermes_feishu_card.install import decomposed_ownership, plugin
 from hermes_feishu_card.install.detect import detect_hermes
 from hermes_feishu_card.install.plugin_config_bytes import (
     ConfigBytesRefused,
@@ -80,6 +80,73 @@ def test_v0235_detection_and_writer_bind_to_official_source(tmp_path):
         finally:
             target.write_bytes(initial)
     assert verify_launch_sources(writer) == "pm-0235"
+
+
+def test_v0235_official_enable_refuses_modified_launch_dependencies(tmp_path, monkeypatch):
+    source = pinned_v0235_root()
+    dependencies = (
+        "gateway/lifecycle_ledger.py",
+        "gateway/memory_status.py",
+        "hermes_cli/default_plugins_ensure.py",
+        "hermes_cli/main_container.py",
+        "hermes_cli/runtime_state.py",
+        "hermes_cli/terminal_notify.py",
+        "hermes_platform/resolver/__init__.py",
+        "hermes_platform/resolver/base.py",
+        "hermes_platform/resolver/core.py",
+        "hermes_platform/resolver/git.py",
+    )
+    root = tmp_path / "checkout"
+    files = set(FAMILIES["pm-0235"]) | set(LAUNCH_SOURCES["pm-0235"]) | set(dependencies)
+    for name in sorted(files):
+        target = root / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(source / name, target)
+    assert verify_launch_sources(root) == "pm-0235"
+
+    home = tmp_path / ".hermes"
+    home.mkdir()
+    config = home / "config.yaml"
+    before = b"_config_version: 54\nplugins: {}\n"
+    config.write_bytes(before)
+    python = Path(sys.executable)
+    binding = plugin.HermesRuntimeBinding(
+        checkout_root=root,
+        runtime_python=python,
+        runtime_python_resolved=python.resolve(),
+        python_identity="sha256:" + "0" * 64,
+        hermes_home=home,
+        config_path=config,
+        purelib=home,
+        platlib=home,
+    )
+
+    def unexpected_launch(*_args, **_kwargs):
+        pytest.fail("modified launch dependency reached the official CLI")
+
+    monkeypatch.setattr(plugin.subprocess, "run", unexpected_launch)
+    for relative in dependencies:
+        target = root / relative
+        original = target.read_bytes()
+        target.write_bytes(b"# unowned replacement\n")
+        try:
+            with pytest.raises(plugin.PluginConfigRefused) as caught:
+                plugin._run_official_enable(binding)
+            assert str(caught.value) == (
+                f"official plugin enable root is invalid (launch:launch-source-drift:{relative})"
+            )
+            assert config.read_bytes() == before
+        finally:
+            target.write_bytes(original)
+
+    if os.name == "posix":
+        relative = "hermes_platform/resolver/git.py"
+        target = root / relative
+        target.unlink()
+        target.symlink_to(source / relative)
+        with pytest.raises(plugin.PluginConfigRefused, match="launch-source-symlink"):
+            plugin._run_official_enable(binding)
+        assert config.read_bytes() == before
 
 
 def test_v0235_installed_topology_validates_automation_bytes_and_bindings(tmp_path, monkeypatch):

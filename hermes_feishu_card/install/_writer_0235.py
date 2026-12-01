@@ -1,7 +1,8 @@
 """Exact v0.23.5 source hashes for the private writer and launcher.
 
-The official tag keeps the v0.23.4 writer and launch file sets and
-config schema 54. This records the changes to their pinned bytes.
+The official tag keeps the v0.23.4 writer file set and config schema 54.
+The launch contract includes the additional sources loaded by the
+official ``plugins enable`` command on this tag.
 """
 from __future__ import annotations
 
@@ -13,8 +14,18 @@ COMMIT = "a428f5344f777ccafe389c79d5b09384abef1437"
 
 LAUNCH_SOURCES: dict[str, str] = {
     **_LAUNCH_0234,
+    "gateway/lifecycle_ledger.py": "cb2c938c7c61668c2a0d89ba67aa43fbce34169f7b8af0a60d436de1a0abb769",
+    "gateway/memory_status.py": "ff3305a84947b019418e948d9f8e38e6b471af7e660dc7df7eaed05ddb219690",
+    "hermes_cli/default_plugins_ensure.py": "47e9127fdd0ce4fa82a4e0c56699ea84bba772beb0d498f8a43fc0b3bf4bad9f",
     "hermes_cli/main.py": "89b443a578c40e7f365e22c320af2acda549807b94b8738ce278aac2b8bfaee1",
+    "hermes_cli/main_container.py": "3951d9595b4fc52be796801fa1d4fb1d1cfe87485a44d0c6c229e15aa5d89200",
     "hermes_cli/main_dashboard.py": "96494bdce9882023879f2e554b133f84a490fd7680c851a01923d9731b63a54b",
+    "hermes_cli/runtime_state.py": "3437c7604595cf7362aa54a9477e48eca0115f7685f4c80251f8a0896feecadf",
+    "hermes_cli/terminal_notify.py": "9bb12eaa343843f222cf02bbae4867da05e2e2e7987340701c3e4a6873b9dbd3",
+    "hermes_platform/resolver/__init__.py": "e9d9feda0b283a4ac0b5df790401516866781814a7fd86b065ccf4b755b51aba",
+    "hermes_platform/resolver/base.py": "828bf9d8ea4faabb60562e139d4206197200471cdaf3090828c0b6d0070dce7e",
+    "hermes_platform/resolver/core.py": "f733ac433c1e4135308d641dd5b9d9ef83b8894f64335e9edaadbeacfa1bfeac",
+    "hermes_platform/resolver/git.py": "8f5fdfb9a67616ffab767a39c809162f2ce2a52d2f660a5c4b18f19a5faab1da",
 }
 
 FAMILY_SOURCES: dict[str, str] = {

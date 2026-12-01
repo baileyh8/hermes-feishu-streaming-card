@@ -65,7 +65,21 @@ def test_every_writer_family_has_a_launch_source_contract():
         "pm-0232": {"hermes_cli/cpu_profile.py", "hermes_cli/main_dashboard.py"},
         "pm-0233": {"hermes_cli/cpu_profile.py", "hermes_cli/main_dashboard.py", "hermes_cli/main_resume_args.py"},
         "pm-0234": {"hermes_cli/cpu_profile.py", "hermes_cli/main_dashboard.py", "hermes_cli/main_resume_args.py"},
-        "pm-0235": {"hermes_cli/cpu_profile.py", "hermes_cli/main_dashboard.py", "hermes_cli/main_resume_args.py"},
+        "pm-0235": {
+            "gateway/lifecycle_ledger.py",
+            "gateway/memory_status.py",
+            "hermes_cli/cpu_profile.py",
+            "hermes_cli/default_plugins_ensure.py",
+            "hermes_cli/main_container.py",
+            "hermes_cli/main_dashboard.py",
+            "hermes_cli/main_resume_args.py",
+            "hermes_cli/runtime_state.py",
+            "hermes_cli/terminal_notify.py",
+            "hermes_platform/resolver/__init__.py",
+            "hermes_platform/resolver/base.py",
+            "hermes_platform/resolver/core.py",
+            "hermes_platform/resolver/git.py",
+        },
     }
     for family, sources in planner.LAUNCH_SOURCES.items():
         assert base <= set(sources), family
