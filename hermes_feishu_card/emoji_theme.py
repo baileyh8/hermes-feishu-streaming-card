@@ -87,6 +87,7 @@ _GENERIC_EMOJI: Final = "🔧"
 # variation selector, so a bare ``line[0]`` test would miss it and stack a second glyph.
 _KNOWN_GLYPHS: Final[frozenset[str]] = frozenset(
     {*_PHRASE_EMOJI.values(), *_PHASE_EMOJI.values(), _GENERIC_EMOJI}
+    | {glyph for _, glyph in _KEYWORD_EMOJI}
 )
 _GLYPH_PREFIXES: Final[tuple[str, ...]] = tuple(
     {glyph for glyph in _KNOWN_GLYPHS} | {glyph.replace("\ufe0f", "") for glyph in _KNOWN_GLYPHS}

@@ -100,6 +100,8 @@ def test_decorate_action_is_idempotent_and_off_is_a_no_op():
     # Running it twice must not stack two glyphs.
     once = decorate_action("执行命令：pytest", theme="classic")
     assert decorate_action(once, theme="classic") == once
+    keyword_action = decorate_action("使用 vision analyze", theme="lobster")
+    assert decorate_action(keyword_action, theme="lobster") == keyword_action
     # Empty lines stay empty rather than becoming a lone glyph.
     assert decorate_action("", theme="classic") == ""
     # summary mode: neutral glyph, no tool name derived from the phrase table.
