@@ -347,7 +347,7 @@ _POST_FAILED = object()
 _PENDING_DELTAS: dict[tuple[int, str, str, str, str], _PendingDelta] = {}
 _PENDING_DELTAS_LOCK = threading.Lock()
 _LIVE_SILENT_MARKERS = frozenset({
-    "[SILENT]", "SILENT", "NO_REPLY", "NO REPLY",
+    "[SILENT]", "SILENT", "~SILENT", "~SILENT~", "NO_REPLY", "NO REPLY",
     "[静默]", "静默", "[沉默]", "沉默",
 })
 _SILENCE_MARKER_LENGTH_CAP = 64

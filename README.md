@@ -322,7 +322,7 @@ HFC 采用 **sidecar-only** 架构：Hermes 运行任务，安装器管理必要
 
 ## 贡献者
 
-- V5.0.33 · 感谢 Lite-G 和 ywarmy 在 [#559](https://github.com/baileyh8/hermes-feishu-streaming-card/issues/559) 提供 Linux 和 macOS 原位升级证据。CodeQL 依赖更新来自 Dependabot 的 [#560](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/560)。
+- V5.0.33 · 感谢 Lite-G 和 ywarmy 在 [#559](https://github.com/baileyh8/hermes-feishu-streaming-card/issues/559) 提供 Linux 和 macOS 原位升级证据。CodeQL 依赖更新来自 Dependabot 的 [#560](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/560)。 感谢 mouyong 提供静默标记截图。 [#536](https://github.com/baileyh8/hermes-feishu-streaming-card/issues/536)
 - V5.0.32 · baileyh8 在 [PR #557](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/557) 提交投递修复与回归测试。感谢 github-liu 在 [#556](https://github.com/baileyh8/hermes-feishu-streaming-card/issues/556) 报告后台任务重复回复并提供诊断线索。
 - V5.0.31：[baileyh8](https://github.com/baileyh8) 提交 Hermes v0.23.4 兼容、重复原生中间回复去重与 macOS CI 夹具校验修复（[PR #554](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/554)）；感谢 [github-liu](https://github.com/github-liu) 在 [#553](https://github.com/baileyh8/hermes-feishu-streaming-card/issues/553) 报告 Hermes v0.23.4 兼容问题，感谢 [Lite-G](https://github.com/Lite-G) 在 [#552](https://github.com/baileyh8/hermes-feishu-streaming-card/issues/552) 提供重复原生中间回复的配置、截图与复现证据。问题证据与代码作者分开记录，原提交与历史署名保留。
 - V5.0.30：[baileyh8](https://github.com/baileyh8) 提交飞书投递与安装恢复修复，以及上游 CI 分片校准。 [PR #550](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/550) · [PR #549](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/549)

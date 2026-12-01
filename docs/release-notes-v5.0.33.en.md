@@ -4,4 +4,6 @@ Supports PM installation and background reply delivery on official Hermes v0.23.
 
 HFC verifies the PM configuration writer, launcher and completion callback against the official source at `a428f5344f77`. On an in-place upgrade, run setup with the existing Hermes home and configuration. Check that doctor reports full compatibility and finds `admission_completion`.
 
+When a queued reply permits silence, HFC recognizes a standalone `~silent` or `~silent~` even if it arrives in several chunks. Ordinary text such as `~silent/notes` retains its original content. The reporter’s original event source is unknown. Thanks to mouyong for the screenshots. [#536](https://github.com/baileyh8/hermes-feishu-streaming-card/issues/536)
+
 Lite-G and ywarmy provided the Linux and macOS upgrade evidence in [#559](https://github.com/baileyh8/hermes-feishu-streaming-card/issues/559). Dependabot supplied the CodeQL update in [#560](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/560).
