@@ -4,6 +4,7 @@
 
 | Version | Highlights |
 |---|---|
+| [v5.0.23](release-notes-v5.0.23.en.md) | Completion-notification threshold, sender identity routing and bounded segmentation |
 | [v5.0.22](release-notes-v5.0.22.en.md) | Exact Hermes v0.23.1 compatibility, installation and CI diagnostics |
 | [v5.0.21](release-notes-v5.0.21.en.md) | Codex completion attribution and Windows subprocess encoding |
 | [v5.0.20](release-notes-v5.0.20.en.md) | Official Docker multiplex profile-root recognition |

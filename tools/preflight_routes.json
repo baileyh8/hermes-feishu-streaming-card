@@ -41,7 +41,8 @@
       "tests/unit/test_plugin_turn_metrics.py",
       "tests/unit/test_card_segmentation.py",
       "tests/unit/test_render_segmented.py",
-      "tests/integration/test_server_segmented.py"
+      "tests/integration/test_server_segmented.py",
+      "tests/unit/test_emoji_theme.py"
     ],
     "config": [
       "tests/unit/test_config.py",
@@ -121,7 +122,8 @@
       "tests/unit/test_message_navigation.py",
       "tests/unit/test_display_redaction.py",
       "tests/unit/test_config_rules.py",
-      "tests/unit/test_existing_owner_projection.py"
+      "tests/unit/test_existing_owner_projection.py",
+      "tests/unit/test_emoji_theme.py"
     ],
     "quota": [
       "tests/unit/test_subscription_usage.py",
@@ -282,6 +284,7 @@
       "tests/integration/test_v0233_source_binding.py",
       "tests/integration/test_v0234_writer_family.py",
       "tests/integration/test_v0234_source_binding.py",
+      "tests/integration/test_v0235_source_binding.py",
       "tests/integration/test_v0230_wheel_install_restore.py"
     ],
     "install_transactions": [
@@ -864,6 +867,10 @@
       "install",
       "install_transactions"
     ],
+    "hermes_feishu_card/install/_writer_0235.py": [
+      "install",
+      "install_transactions"
+    ],
     "tests/fixtures/hermes_v0230_writer_family.json": [
       "upstream"
     ],
@@ -930,6 +937,11 @@
       "install",
       "install_transactions"
     ],
+    "tests/integration/test_v0235_source_binding.py": [
+      "upstream",
+      "install",
+      "install_transactions"
+    ],
     "tests/unit/test_issue_552_interim_dedup.py": [
       "runtime",
       "install"
@@ -969,6 +981,10 @@
     ],
     "tests/integration/test_issue_535_silence.py": [
       "runtime"
+    ],
+    "hermes_feishu_card/emoji_theme.py": [
+      "appearance",
+      "render"
     ]
   }
 }

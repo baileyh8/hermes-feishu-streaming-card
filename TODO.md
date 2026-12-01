@@ -1,5 +1,10 @@
 # Hermes Feishu Streaming Card — 主线任务清单
 
+## v5.0.33
+
+- 适配官方 Hermes v0.23.5 的 PM 安装和后台回复投递。 [发行说明](docs/release-notes-v5.0.33.md)
+- 合入 jackwude 的可选动作主题，并修复静默标记分段到达时的识别。
+
 ## V5.0.32
 
 - 后台任务完成后，卡片确认写入全文才抑制原生回复。写卡失败时，Hermes 仍可发送原生答案。原生失败时保留卡上已流出的全文。 [PR #557](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/557) · [发行说明](docs/release-notes-v5.0.32.md)

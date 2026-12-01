@@ -202,6 +202,8 @@ jobs:
           HFC_REQUIRE_0233_PIN: "1"
           HFC_UPSTREAM_0234_ROOT: "${{ github.workspace }}/.upstream/0234"
           HFC_REQUIRE_0234_PIN: "1"
+          HFC_UPSTREAM_0235_ROOT: "${{ github.workspace }}/.upstream/0235"
+          HFC_REQUIRE_0235_PIN: "1"
           # Fixed legacy baseline fixture: an exact v0.22.4 checkout retained as
           # the config-writer 0224 baseline; the name predates the v0.23.0
           # stable channel and does not track the current stable release.
@@ -244,6 +246,7 @@ jobs:
           HFC_CONFIG_WRITER_0232_ROOT: "${{ github.workspace }}/.upstream/0232"
           HFC_CONFIG_WRITER_0233_ROOT: "${{ github.workspace }}/.upstream/0233"
           HFC_CONFIG_WRITER_0234_ROOT: "${{ github.workspace }}/.upstream/0234"
+          HFC_CONFIG_WRITER_0235_ROOT: "${{ github.workspace }}/.upstream/0235"
           HFC_CONFIG_WRITER_MAIN_4E58_ROOT: "${{ github.workspace }}/.upstream/latest_main"
           HFC_REQUIRE_PM_GENERATION: "1"
           HFC_REQUIRE_PM_REBIND: "1"
@@ -273,6 +276,7 @@ jobs:
           tests/integration/test_v0233_writer_family.py
           tests/integration/test_v0234_source_binding.py
           tests/integration/test_v0234_writer_family.py
+          tests/integration/test_v0235_source_binding.py
           tests/integration/test_session_authority_completion.py::test_native_rate_identity_snapshot_matches_existing_pin
           tests/unit/test_issue_456_453_contracts.py
           tests/unit/test_plugin_turn_metrics.py::test_upstream_post_api_request_kwargs_feed_exact_rate
@@ -779,7 +783,7 @@ jobs:
         env:
           FEISHU_APP_ID: cli_test_only
           FEISHU_APP_SECRET: test_only_not_a_real_secret
-          HFC_VERSION: v5.0.32
+          HFC_VERSION: v5.0.33
         run: docker compose -f docker-compose.example.yml config --quiet
       - name: Start published Compose smoke topology
         run: >-
@@ -996,6 +1000,12 @@ jobs:
             pyc_mode: preserved
             legacy: false
           - image: v0.23.4
+            pyc_mode: cleared
+            legacy: false
+          - image: v0.23.5
+            pyc_mode: preserved
+            legacy: false
+          - image: v0.23.5
             pyc_mode: cleared
             legacy: false
     steps:

@@ -778,22 +778,19 @@ def _verify_observer_writer_before_admission(root: Path, *, family: str | None =
             except ConfigBytesRefused:
                 legacy_9b904.verify_source(root)
                 return legacy_9b904.ADAPTER_ID
-            if selected in ("pm-0226", "pm-0227", "pm-0230", "pm-0231", "pm-0232", "pm-0233", "pm-0234"):
+            if selected in ("pm-0226", "pm-0227", "pm-0230", "pm-0231", "pm-0232", "pm-0233", "pm-0234", "pm-0235"):
                 verify_0226_admission(root, python, home, sources=FAMILIES[selected])
             return selected
         if family == legacy_9b904.ADAPTER_ID:
             legacy_9b904.verify_source(root)
             return family
         selected = verify_launch_sources(root, family=family)
-        if selected in ("pm-0226", "pm-0227", "pm-0230", "pm-0231", "pm-0232", "pm-0233", "pm-0234"):
+        if selected in ("pm-0226", "pm-0227", "pm-0230", "pm-0231", "pm-0232", "pm-0233", "pm-0234", "pm-0235"):
             verify_0226_admission(root, python, home, sources=FAMILIES[selected])
         return selected
     except (ConfigBytesRefused, legacy_9b904.LegacyAdoptionRefused, OSError) as exc:
         if isinstance(exc, ConfigBytesRefused) and exc.code == "upstream-migration-required":
-            raise ValueError(
-                "PM admission refused: complete Hermes v0.22.6 config migration first "
-                "using Hermes upgrade/config migrate; do not edit _config_version manually"
-            ) from exc
+            raise ValueError(f"PM admission refused: {exc}") from exc
         raise ValueError("official config writer is unknown; PM admission refused") from exc
 
 
@@ -846,7 +843,7 @@ def _complete_adoption(registration: Registration, evidence: Any) -> Registratio
 def _ensure(root: Path, python: Path, *, home: Path | None, spec: str | None,
             version: str) -> Registration | None:
     family = _verify_observer_writer_before_admission(root, python=python, home=home)
-    if family in ("pm-0226", "pm-0227", "pm-0230", "pm-0231", "pm-0232", "pm-0233", "pm-0234") and home is None:
+    if family in ("pm-0226", "pm-0227", "pm-0230", "pm-0231", "pm-0232", "pm-0233", "pm-0234", "pm-0235") and home is None:
         from .plugin_config_bytes import resolve_0226_home
         home = resolve_0226_home(root, python)
     from . import legacy_9b904
@@ -856,7 +853,7 @@ def _ensure(root: Path, python: Path, *, home: Path | None, spec: str | None,
         legacy_9b904.verify_unmanaged_scope()
     probe = _verified_call(root, python, home, {"operation": "probe"}, family)
     selected_home = Path(probe["home"])
-    if family in ("pm-0226", "pm-0227", "pm-0230", "pm-0231", "pm-0232", "pm-0233", "pm-0234") and (home is None or selected_home.resolve() != home.resolve()):
+    if family in ("pm-0226", "pm-0227", "pm-0230", "pm-0231", "pm-0232", "pm-0233", "pm-0234", "pm-0235") and (home is None or selected_home.resolve() != home.resolve()):
         raise ValueError("PM home differs from verified backend scope")
     member = selected_home / "plugins" / NAME
     if family is not None:

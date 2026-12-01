@@ -2,6 +2,10 @@
 
 ## Current candidate
 
+This branch targets `5.0.33`. Supports PM installation and background reply delivery on official Hermes v0.23.5. [Release notes](release-notes-v5.0.33.en.md)
+
+## v5.0.32
+
 This branch targets `5.0.32`. Background tasks suppress the native reply only after confirmed card delivery. Hermes can still send the answer if the card write fails. [Release notes](release-notes-v5.0.32.en.md)
 
 The Feishu desktop observation applies only to the earlier commit `c1dd2aca`. The final fix uses pinned Hermes source, signed loopback HTTP and simulated recipients for delivery checks. Live Gateway/model execution, the Feishu API and desktop, Android and iOS clients have not been retested on the final release.
