@@ -4,6 +4,7 @@
 
 | 版本 | 重点 |
 |---|---|
+| [v5.0.23](release-notes-v5.0.23.md) | 完成通知最短时长、sender 身份路由与有界分段 |
 | [v5.0.22](release-notes-v5.0.22.md) | Hermes v0.23.1 精确兼容、安装与 CI 诊断 |
 | [v5.0.21](release-notes-v5.0.21.md) | Codex 完成事件归属与 Windows 子进程编码 |
 | [v5.0.20](release-notes-v5.0.20.md) | 官方 Docker 多 profile 数据根识别修复 |

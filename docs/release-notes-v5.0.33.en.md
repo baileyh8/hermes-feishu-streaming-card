@@ -1,0 +1,7 @@
+# v5.0.33 · Hermes v0.23.5
+
+Supports PM installation and background reply delivery on official Hermes v0.23.5.
+
+HFC verifies the PM configuration writer, launcher and completion callback against the official source at `a428f5344f77`. On an in-place upgrade, run setup with the existing Hermes home and configuration. Check that doctor reports full compatibility and finds `admission_completion`.
+
+Lite-G and ywarmy provided the Linux and macOS upgrade evidence in [#559](https://github.com/baileyh8/hermes-feishu-streaming-card/issues/559). Dependabot supplied the CodeQL update in [#560](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/560).

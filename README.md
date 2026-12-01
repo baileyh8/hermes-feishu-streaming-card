@@ -15,7 +15,7 @@
 
 [V5 新变化](#v5-新变化) · [从 V4x 升级](#从-v4x-升级到-v5) · [快速安装](#快速安装) · [配置方法](#配置方法) · [近期更新](#近期更新) · [使用手册](docs/user-guide.md) · [贡献者](#贡献者)
 
-**V5：任务看得清，交互接得上，结果留得全。** 本页介绍 v5.0.32。发布后可在 GitHub 下载安装包并核对校验和。 [完整发行说明](docs/release-notes-v5.0.32.md) · [GitHub Releases](https://github.com/baileyh8/hermes-feishu-streaming-card/releases)
+**V5：任务看得清，交互接得上，结果留得全。** 本页介绍 v5.0.33。发布后可在 GitHub 下载安装包并核对校验和。 [完整发行说明](docs/release-notes-v5.0.33.md) · [GitHub Releases](https://github.com/baileyh8/hermes-feishu-streaming-card/releases)
 
 ## V5 新变化
 
@@ -123,7 +123,7 @@ V5 的桌面验收已核对“已超时”状态、失效选项和“查看续�
 **已有机器人不必重新创建。** 沿用实际 Hermes 目录、配置文件、凭据文件和 profile；不要把示例路径直接套到分离 HOME、Docker 或多实例环境。
 
 1. 记下当前 HFC / Hermes 版本及服务启动方式，备份现有配置、`.env` 和安装器恢复资料。等任务结束，使用原服务管理器停止 Gateway、Desktop 和 sidecar。
-2. 等 tag 正式发布后，使用下面的脚本固定安装 `v5.0.32`，继续传入原来的配置与凭据路径。安装器会检查旧安装的来源与兼容性。
+2. 等 tag 正式发布后，使用下面的脚本固定安装 `v5.0.33`，继续传入原来的配置与凭据路径。安装器会检查旧安装的来源与兼容性。
 3. 如果诊断要求先恢复旧 hook，按其给出的官方 `restore` 命令处理后重装。未知源码漂移应停止并排查，不手改 `gateway/run.py`，不删除 manifest 或 backup 强行继续。
 4. 需要新版任务布局时合并上面的两行配置；其余凭据、路由、原生表格和阅读预设按原配置保留。
 5. 按安装输出恢复原服务管理器，重启 Gateway / Desktop，运行 `status`、`doctor --explain` 和 `card-config --running`，再给机器人发一条消息确认卡片和 footer。
@@ -134,7 +134,7 @@ macOS / Linux 示例（先把路径改为你当前安装所用的值）：
 export HERMES_DIR="$HOME/.hermes/hermes-agent"
 export HFC_CONFIG="$HOME/.hermes/config.yaml"
 export HFC_ENV_FILE="$HOME/.hermes/.env"
-curl -fsSL https://raw.githubusercontent.com/baileyh8/hermes-feishu-streaming-card/v5.0.32/install.sh | bash -s -- --version v5.0.32 --config "$HFC_CONFIG" --env-file "$HFC_ENV_FILE"
+curl -fsSL https://raw.githubusercontent.com/baileyh8/hermes-feishu-streaming-card/v5.0.33/install.sh | bash -s -- --version v5.0.33 --config "$HFC_CONFIG" --env-file "$HFC_ENV_FILE"
 ```
 
 Windows、Docker、分离 HOME 的完整步骤，以及验证与回退方法，见 **[V4.x → V5 升级指南](docs/upgrade-v4-to-v5.md)**。升级 HFC 与升级 Hermes 是两件事；飞书 `/update` 不能当作本插件的版本升级命令。
@@ -170,7 +170,7 @@ python3 -m hermes_feishu_card.cli doctor --config ~/.hermes/config.yaml --hermes
 - **Docker：** 在已有 Hermes 容器中，使用仓库内的安装脚本：
 
 ```bash
-export FEISHU_APP_ID=cli_xxx FEISHU_APP_SECRET=xxx HFC_VERSION=v5.0.32
+export FEISHU_APP_ID=cli_xxx FEISHU_APP_SECRET=xxx HFC_VERSION=v5.0.33
 bash install-docker.sh
 ```
 
@@ -307,6 +307,7 @@ HFC 采用 **sidecar-only** 架构：Hermes 运行任务，安装器管理必要
 
 | 版本 | 重点 |
 |---|---|
+| [v5.0.33](docs/release-notes-v5.0.33.md) | 适配官方 Hermes v0.23.5 的 PM 安装和后台回复投递。 |
 | [v5.0.32](docs/release-notes-v5.0.32.md) | 后台任务完成后，卡片确认写入全文才抑制原生回复。写卡失败时，Hermes 仍可发送原生答案。 |
 | [v5.0.31](docs/release-notes-v5.0.31.md) | 兼容 Hermes v0.23.4（schema 54 / `Persistence`）、去重流式卡片下方重复原生中间回复与 macOS CI 夹具校验修复 |
 | [v5.0.30](docs/release-notes-v5.0.30.md) | 修复普通飞书正文误判为系统通知、跨轮续卡与 macOS/Linux PM 管理 CLI 恢复 |
@@ -316,12 +317,12 @@ HFC 采用 **sidecar-only** 架构：Hermes 运行任务，安装器管理必要
 | [v5.0.26](docs/release-notes-v5.0.26.md) | Hermes v0.23.2 兼容、可逆安装与审批通知适配 |
 | [v5.0.25](docs/release-notes-v5.0.25.md) | 终局确认丢失后的有界幂等对账、Windows 5.1 凭据探针与安装诊断说明 |
 | [v5.0.24](docs/release-notes-v5.0.24.md) | PM 恢复 HOME 校验、恢复顺序与默认关闭的原生审批规则提示 |
-| [v5.0.23](docs/release-notes-v5.0.23.md) | 完成通知最短时长、sender 身份路由与有界分段 |
 
 更早版本见[历史更新](docs/release-history.md)；完整记录见 [CHANGELOG](CHANGELOG.md) 与 [GitHub Releases](https://github.com/baileyh8/hermes-feishu-streaming-card/releases)。
 
 ## 贡献者
 
+- V5.0.33 · 感谢 Lite-G 和 ywarmy 在 [#559](https://github.com/baileyh8/hermes-feishu-streaming-card/issues/559) 提供 Linux 和 macOS 原位升级证据。CodeQL 依赖更新来自 Dependabot 的 [#560](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/560)。
 - V5.0.32 · baileyh8 在 [PR #557](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/557) 提交投递修复与回归测试。感谢 github-liu 在 [#556](https://github.com/baileyh8/hermes-feishu-streaming-card/issues/556) 报告后台任务重复回复并提供诊断线索。
 - V5.0.31：[baileyh8](https://github.com/baileyh8) 提交 Hermes v0.23.4 兼容、重复原生中间回复去重与 macOS CI 夹具校验修复（[PR #554](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/554)）；感谢 [github-liu](https://github.com/github-liu) 在 [#553](https://github.com/baileyh8/hermes-feishu-streaming-card/issues/553) 报告 Hermes v0.23.4 兼容问题，感谢 [Lite-G](https://github.com/Lite-G) 在 [#552](https://github.com/baileyh8/hermes-feishu-streaming-card/issues/552) 提供重复原生中间回复的配置、截图与复现证据。问题证据与代码作者分开记录，原提交与历史署名保留。
 - V5.0.30：[baileyh8](https://github.com/baileyh8) 提交飞书投递与安装恢复修复，以及上游 CI 分片校准。 [PR #550](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/550) · [PR #549](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/549)
