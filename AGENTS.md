@@ -178,6 +178,11 @@ real child-process checks. UI changes need relevant real-client checks. Distingu
 source tests, mock/local HTTP, public installation, real platform API, visual QA
 and actual Gateway/model execution. Preserve failures before a justified rerun.
 
+Keep local release copies and packages only for the latest published version.
+Use older versions from Git or Releases for temporary comparisons, then remove
+those fixtures and task-specific environments once their checks finish.
+Preserve unique user work, shared dependencies and the active rollback material.
+
 Reclaim owned test artifacts as each completed batch no longer needs them. Check
 process/open-file references before removing temporary test trees, copied fixtures,
 old candidate packages or preview servers. Keep the current retest environment,
