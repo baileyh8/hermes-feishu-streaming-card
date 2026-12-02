@@ -148,6 +148,26 @@ def main():
     if args.plan:
         plan = json.loads(args.plan.read_text())
         targets = plan["targets"]
+
+    if args.profile=="upstream" and args.group == f"upstream-{sys.version_info.major}.{sys.version_info.minor}":
+        # CI already checks out the immutable manifest. Collect the release's new
+        # source-binding suites in the same shard union as earlier Hermes pins.
+        manifest=json.loads((ROOT/"tools/upstream_fixtures.json").read_text())
+        for item in manifest:
+            version=item["path"].removeprefix(".upstream/")
+            binding=f"tests/integration/test_v{version}_source_binding.py"
+            if not version.isdecimal() or binding in targets or not (ROOT/binding).is_file():
+                continue
+            upstream=ROOT/item["path"]
+            actual=subprocess.check_output(["git","-C",str(upstream),"rev-parse","HEAD"],text=True).strip()
+            if actual!=item["ref"]:
+                raise ValueError("wrong upstream fixture: "+item["path"])
+            os.environ[f"HFC_UPSTREAM_{version}_ROOT"]=str(upstream)
+            required=f"HFC_REQUIRE_{version}_PIN"
+            FORWARD.add(required)
+            os.environ[required]="1"
+            paths=sorted((ROOT/"tests/integration").glob(f"test_v{version}_*.py"))
+            targets.extend(str(p.relative_to(ROOT)) for p in paths if str(p.relative_to(ROOT)) not in targets)
     fixture = Path(os.environ["HFC_FIXED_TAG_SOURCE_ROOT"])
     with ThreadPoolExecutor(max_workers=args.workers) as pool:
         results = list(pool.map(lambda index: run_worker(index, args, targets, fixture),

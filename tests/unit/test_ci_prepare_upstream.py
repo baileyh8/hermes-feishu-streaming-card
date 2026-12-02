@@ -134,6 +134,15 @@ class TestCIPrepareUpstream(unittest.TestCase):
             prepare_mod.preflight_check(entries, self.target_root, self.cache_dir)
         self.assertFalse((self.target_root / ".upstream").exists())
 
+    def test_named_tag_cannot_override_the_pinned_commit(self):
+        remote, refs = self._create_remote_repo()
+        tag = "v0.0.1"
+        subprocess.run(["git", "-C", str(remote), "tag", tag, refs[1]], check=True)
+        manifest = [{"name": "official", "ref": refs[0], "path": ".upstream/001", "tag": tag}]
+        with self.assertRaisesRegex(RuntimeError, "differs from its pinned commit"):
+            prepare_mod.prepare_upstream_worktrees(manifest, self.target_root, self.cache_dir, str(remote))
+        self.assertFalse((self.target_root / ".upstream/001").exists())
+
     def test_successful_fetch_and_detached_worktrees_with_duplicate_pins(self):
         remote, commits = self._create_remote_repo(count=3)
         entries = []
@@ -173,7 +182,8 @@ class TestCIPrepareUpstream(unittest.TestCase):
         manifest_file = ROOT / "tools/upstream_fixtures.json"
         self.assertTrue(manifest_file.exists())
         manifest = json.loads(manifest_file.read_text(encoding="utf-8"))
-        self.assertEqual(len(manifest), 26)
+        self.assertEqual(len(manifest), 27)
+        self.assertEqual(next(e["ref"] for e in manifest if e["path"] == ".upstream/0236"), "a6d60eda2aa6d0bf59189a79647ca8e35600a141")
         self.assertEqual(
             next(e["ref"] for e in manifest if e["path"] == ".upstream/0230"),
             "2bd378ed1b8d6bf2192cb26e0a55ff3091e6bd19",

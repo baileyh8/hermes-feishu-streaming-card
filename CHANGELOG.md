@@ -1,5 +1,10 @@
 # Changelog
 
+## V5.0.34
+
+- Adapt verified HFC installation and admission to Hermes v0.23.6 ([#564](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/564))
+
+
 ## v5.0.33
 
 - 适配官方 Hermes v0.23.5 的 PM 安装和后台回复投递。 [发行说明](docs/release-notes-v5.0.33.md)

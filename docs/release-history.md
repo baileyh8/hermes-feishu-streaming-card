@@ -4,6 +4,8 @@
 
 | 版本 | 重点 |
 |---|---|
+| [v5.0.34](release-notes-v5.0.34.md) | [#564](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/564) |
+| [v5.0.24](release-notes-v5.0.24.md) | PM 恢复 HOME 校验、恢复顺序与默认关闭的原生审批规则提示 |
 | [v5.0.23](release-notes-v5.0.23.md) | 完成通知最短时长、sender 身份路由与有界分段 |
 | [v5.0.22](release-notes-v5.0.22.md) | Hermes v0.23.1 精确兼容、安装与 CI 诊断 |
 | [v5.0.21](release-notes-v5.0.21.md) | Codex 完成事件归属与 Windows 子进程编码 |
