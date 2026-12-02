@@ -1,3 +1,4 @@
+import os
 from importlib.metadata import version
 from types import SimpleNamespace
 
@@ -10,6 +11,25 @@ from hermes_feishu_card import hook_runtime
 lark_oapi = pytest.importorskip("lark_oapi")
 pytest.importorskip("websockets")
 
+
+SUPPORTED_SDK_PAIRS = {
+    ("1.6.8", "15.0.1"),
+    ("1.7.5", "15.0.1"),
+}
+
+
+def _assert_supported_sdk_pair():
+    installed = (version("lark-oapi"), version("websockets"))
+    expected = (
+        os.environ.get("HFC_EXPECTED_LARK_OAPI"),
+        os.environ.get("HFC_EXPECTED_WEBSOCKETS"),
+    )
+    if any(expected):
+        assert all(expected)
+        assert expected in SUPPORTED_SDK_PAIRS
+        assert installed == expected
+    else:
+        assert installed in SUPPORTED_SDK_PAIRS
 
 
 @pytest_asyncio.fixture(autouse=True)
@@ -28,11 +48,10 @@ async def close_sdk_cache_tasks(monkeypatch):
     if tasks:
         await asyncio.gather(*tasks, return_exceptions=True)
 
-def test_lark_168_card_callback_refresh_preserves_live_ws_handler_identity():
+def test_supported_lark_card_callback_refresh_preserves_live_ws_handler_identity():
     from lark_oapi.event.dispatcher_handler import EventDispatcherHandler
 
-    assert version("lark-oapi") == "1.6.8"
-    assert version("websockets") == "15.0.1"
+    _assert_supported_sdk_pair()
 
     def original_callback(data):
         return data
