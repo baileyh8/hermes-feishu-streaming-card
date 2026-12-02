@@ -193,8 +193,37 @@ def _is_v0230_wrapper(wrapper: ast.AsyncFunctionDef) -> bool:
     )
 
 
+def _hold_bot_chain_is_exact(node: ast.AST) -> bool:
+    """Accept v0.23.6's explicit bot-chain hold after the reply guard."""
+    return (
+        isinstance(node, ast.Expr)
+        and isinstance(node.value, ast.Call)
+        and _same_expression(node.value.func, "self._hold_bot_chain_after_failure")
+        and len(node.value.args) == 2
+        and _same_expression(node.value.args[0], "source")
+        and _same_expression(node.value.args[1], "agent_result")
+        and not node.value.keywords
+    )
+
+
+def _is_v0236_wrapper(wrapper: ast.AsyncFunctionDef) -> bool:
+    """Accept v0.23.6's one extra bot-chain hold with the v0.23.0 body exact."""
+    body = _wrapper_body(wrapper)
+    if len(body) != 5:
+        return False
+    assigned, bot_reply, hold, conditional, returned = body
+    return (
+        _wrapper_signature_is_exact(wrapper)
+        and _delivery_assignment_is_exact(assigned)
+        and _bot_reply_guard_is_exact(bot_reply)
+        and _hold_bot_chain_is_exact(hold)
+        and _usage_limit_offer_is_exact(conditional)
+        and _returned_delivered_is_exact(returned)
+    )
+
+
 def source_has_v0230_wrapper(source: str) -> bool:
-    """Recognise the exact installed wrapper before enabling its bot-reply gate."""
+    """Recognise the exact bot-reply-aware wrapper before enabling its gate."""
     try:
         tree = ast.parse(source)
     except (SyntaxError, ValueError):
@@ -204,9 +233,15 @@ def source_has_v0230_wrapper(source: str) -> bool:
         for node in ast.walk(tree)
         if isinstance(node, ast.AsyncFunctionDef) and node.name == WRAPPER
     ]
-    return len(wrappers) == 1 and _is_v0230_wrapper(wrappers[0])
+    return len(wrappers) == 1 and (
+        _is_v0230_wrapper(wrappers[0]) or _is_v0236_wrapper(wrappers[0])
+    )
 
 
 def wrapper_is_exact(wrapper: ast.AsyncFunctionDef) -> bool:
-    """Validate the 0.22.5 or exact 0.23.0 post-delivery usage wrapper."""
-    return _is_v0225_wrapper(wrapper) or _is_v0230_wrapper(wrapper)
+    """Validate the 0.22.5, 0.23.0 or 0.23.6 post-delivery usage wrapper."""
+    return (
+        _is_v0225_wrapper(wrapper)
+        or _is_v0230_wrapper(wrapper)
+        or _is_v0236_wrapper(wrapper)
+    )
