@@ -89,7 +89,7 @@ def test_shadow_acl_refuses_source_or_callable_drift(shadow_acl, drift):
     assert acl._grant is before
 
 
-@pytest.mark.parametrize("family", ["pm-0225", "pm-0226", "pm-0227", "pm-0230", "pm-0231", "pm-0232", "pm-0233", "pm-0234", "pm-0235"])
+@pytest.mark.parametrize("family", ["pm-0225", "pm-0226", "pm-0227", "pm-0230", "pm-0231", "pm-0232", "pm-0233", "pm-0234", "pm-0235", "pm-0236"])
 @pytest.mark.parametrize("name", ["_grant_with_pywin32", "_grant_with_icacls", "_whoami_sid"])
 def test_shadow_acl_profile_guard_cannot_be_caught_or_disable_itself(tmp_path, name, family):
     from hermes_feishu_card.install import plugin_config_bytes as planner
@@ -103,8 +103,8 @@ def test_shadow_acl_profile_guard_cannot_be_caught_or_disable_itself(tmp_path, n
     guard = planner._CHILD.split("for name,digest in request['sources'].items():", 1)[0]
     # Exercise the Windows branch on every host, in a fresh real child only.
     guard = guard.replace(
-        "sys.platform=='win32' and request['family'] in ('pm-0225', 'pm-0226', 'pm-0227', 'pm-0230', 'pm-0231', 'pm-0232', 'pm-0233', 'pm-0234', 'pm-0235')",
-        "request['family'] in ('pm-0225', 'pm-0226', 'pm-0227', 'pm-0230', 'pm-0231', 'pm-0232', 'pm-0233', 'pm-0234', 'pm-0235')",
+        "sys.platform=='win32' and request['family'] in ('pm-0225', 'pm-0226', 'pm-0227', 'pm-0230', 'pm-0231', 'pm-0232', 'pm-0233', 'pm-0234', 'pm-0235', 'pm-0236')",
+        "request['family'] in ('pm-0225', 'pm-0226', 'pm-0227', 'pm-0230', 'pm-0231', 'pm-0232', 'pm-0233', 'pm-0234', 'pm-0235', 'pm-0236')",
     )
     probe = guard + (
         "\nscope={'__name__':'hermes_dir_acl','sentinel':home/'entered'}\n"
@@ -639,6 +639,18 @@ def test_verify_0226_admission_selects_config_version_by_family(tmp_path, monkey
             planner.verify_0226_admission(
                 root, Path("/usr/bin/python3"), home, sources=planner.FAMILIES[family]
             )
+
+    # The exact pm-0236 mapping requires stamp 56.
+    fake.version = 56
+    planner.verify_0226_admission(
+        root, Path("/usr/bin/python3"), home, sources=planner.FAMILIES["pm-0236"]
+    )
+    assert captured["sources"] == planner.FAMILIES["pm-0236"]
+    fake.version = 54
+    with pytest.raises(planner.ConfigBytesRefused):
+        planner.verify_0226_admission(
+            root, Path("/usr/bin/python3"), home, sources=planner.FAMILIES["pm-0236"]
+        )
 
     # An equal-content copy of the 0231 mapping satisfies dict equality but the
     # file/source proof still runs against the disk; the version gate matches.

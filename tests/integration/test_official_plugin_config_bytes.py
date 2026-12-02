@@ -1450,7 +1450,7 @@ def test_pm_0225_shadow_acl_uses_real_failure_path_without_success_cache(tmp_pat
     # Execute the complete production guard and ACL binding in a real subprocess.
     # Force only adapter admission on non-Windows hosts; upstream stays unmodified.
     child = plugin_config_bytes._CHILD.split("migrate_on_boot=request.get", 1)[0]
-    families = "('pm-0225', 'pm-0226', 'pm-0227', 'pm-0230', 'pm-0231', 'pm-0232', 'pm-0233', 'pm-0234', 'pm-0235')"
+    families = "('pm-0225', 'pm-0226', 'pm-0227', 'pm-0230', 'pm-0231', 'pm-0232', 'pm-0233', 'pm-0234', 'pm-0235', 'pm-0236')"
     guard = f"sys.platform=='win32' and request['family'] in {families}"
     assert child.count(guard) == 2, "production ACL audit/binding anchors changed"
     child = child.replace(guard, f"request['family'] in {families}")
