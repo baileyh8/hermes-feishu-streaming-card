@@ -69,7 +69,8 @@ def test_current_markers_and_v437_delivery_filter_release_contract():
     assert '__version__ = "5.0.33"' in package
     assert config.startswith("# Hermes Feishu Streaming Card V5.0.33")
     assert 'HFC_VERSION: "${HFC_VERSION:-v5.0.33}"' in compose
-    assert "HFC_VERSION: v5.0.33" in workflow
+    assert read_doc("tools/compose-release.env").strip() == "HFC_VERSION=v5.0.33"
+    assert "--env-file tools/compose-release.env" in workflow
     assert "本分支目标版本为 `5.0.33`" in readiness
     assert "This branch targets `5.0.33`" in readiness_en
     for text in (notes_v435, notes_v435_en):
@@ -2642,7 +2643,7 @@ def test_v411_release_docs_define_upgrade_recovery_safety_contract():
     assert "docs/release-notes-v4.1.1.md" in changelog
     assert "docs/release-notes-v4.1.1.md" in readme
     assert "docs/release-notes-v4.1.1.en.md" in readme_en
-    assert "HFC_VERSION: v5.0.33" in workflow
+    assert "--env-file tools/compose-release.env" in workflow
     assert "### V4.1.1：升级恢复安全热修（已发布）" in todo
     assert "### V4.1.0：投递策略与运行安全（已发布）" in todo
 
@@ -2726,7 +2727,7 @@ def test_v412_release_docs_define_gateway_restart_race_contract():
     assert "docs/release-notes-v4.1.2.md" in changelog
     assert "docs/release-notes-v4.1.2.md" in readme
     assert "docs/release-notes-v4.1.2.en.md" in readme_en
-    assert "HFC_VERSION: v5.0.33" in workflow
+    assert "--env-file tools/compose-release.env" in workflow
     assert "### V4.1.2：Gateway 重启竞态热修（已发布）" in todo
     assert "本分支目标版本为 `5.0.33`" in readiness
     assert "This branch targets `5.0.33`" in readiness_en
@@ -2780,7 +2781,7 @@ def test_v414_release_docs_define_manifestless_legacy_migration_candidate():
     assert "docs/release-notes-v4.1.4.md" in readme
     assert "docs/release-notes-v4.1.4.en.md" in readme_en
     assert "HFC_VERSION=v5.0.33" in install_doc
-    assert "HFC_VERSION: v5.0.33" in workflow
+    assert "--env-file tools/compose-release.env" in workflow
     assert 'HFC_VERSION: "${HFC_VERSION:-v5.0.33}"' in compose
     assert "### V4.1.4：Windows 旧版 manifest 迁移热修（已发布）" in todo
     assert "本分支目标版本为 `5.0.33`" in readiness
@@ -2838,7 +2839,7 @@ def test_v413_release_docs_define_combined_upgrade_compatibility_candidate():
     assert "docs/release-notes-v4.1.3.md" in readme
     assert "docs/release-notes-v4.1.3.en.md" in readme_en
     assert "HFC_VERSION=v5.0.33" in install_doc
-    assert "HFC_VERSION: v5.0.33" in workflow
+    assert "--env-file tools/compose-release.env" in workflow
     assert "### V4.1.3：升级恢复与 TurnRunner 兼容性热修（已发布）" in todo
     assert "本分支目标版本为 `5.0.33`" in readiness
     assert "This branch targets `5.0.33`" in readiness_en
@@ -3121,7 +3122,7 @@ def test_v420_docs_define_private_update_maintenance_release():
     assert "## V4.2.0 发布门禁" in readiness
     assert "## V4.2.0 Release Gates" in readiness_en
     assert "### V4.2.0：飞书私聊安全升级（已发布）" in todo
-    assert "HFC_VERSION: v5.0.33" in workflow
+    assert "--env-file tools/compose-release.env" in workflow
 
     for text in (install_doc, guide, guide_en, readiness, readiness_en, notes, notes_en):
         assert "maintenance status" in text
@@ -3326,7 +3327,7 @@ def test_v422_docs_define_async_update_transition_publish():
     assert "## V4.2.2 Release Gates" in readiness_en
     assert "### V4.2.2：更新确认卡终态写回热修（已发布）" in todo
     assert "V4.2.2 要求 native action 快速 ACK" in maintenance_guide
-    assert "HFC_VERSION: v5.0.33" in workflow
+    assert "--env-file tools/compose-release.env" in workflow
 
     for text in (notes, notes_en):
         for marker in (
@@ -3379,7 +3380,7 @@ def test_v423_docs_define_update_evidence_forwarding_hotfix():
     assert "## V4.2.3 Release Gates" in readiness_en
     assert "### V4.2.3：更新回调证据转发热修（已发布）" in todo
     assert "V4.2.3 要求 WebSocket hook" in maintenance_guide
-    assert "HFC_VERSION: v5.0.33" in workflow
+    assert "--env-file tools/compose-release.env" in workflow
     assert 'HFC_VERSION: "${HFC_VERSION:-v5.0.33}"' in compose
 
     for text in (notes, notes_en):
@@ -3431,7 +3432,7 @@ def test_v424_docs_define_quoted_reply_card_isolation_hotfix():
     assert "## V4.2.4 Release Gates" in readiness_en
     assert "### V4.2.4：话题引用回复独立卡片热修（发布候选）" in todo
     assert "V4.2.4 要求 `message.started`" in maintenance_guide
-    assert "HFC_VERSION: v5.0.33" in workflow
+    assert "--env-file tools/compose-release.env" in workflow
     assert 'HFC_VERSION: "${HFC_VERSION:-v5.0.33}"' in compose
 
     for text in (notes, notes_en):
@@ -3482,7 +3483,7 @@ def test_v425_docs_map_every_audit_fix_and_release_gate():
     assert "## V4.2.5 发布门禁" in readiness
     assert "## V4.2.5 Release Gates" in readiness_en
     assert "### V4.2.5：审查安全热修（已发布）" in todo
-    assert "HFC_VERSION: v5.0.33" in workflow
+    assert "--env-file tools/compose-release.env" in workflow
     assert 'HFC_VERSION: "${HFC_VERSION:-v5.0.33}"' in compose
 
     audit_ids = [f"HFC-REV-20260801-{index:02d}" for index in range(1, 10)]

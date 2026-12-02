@@ -38,9 +38,9 @@ _MARKERS = {
         ),
     ),
     "ci": (
-        ".github/workflows/tests.yml",
+        "tools/compose-release.env",
         re.compile(
-            r"^\s*HFC_VERSION: v([0-9]+\.[0-9]+\.[0-9]+)$",
+            r"\AHFC_VERSION=v([0-9]+\.[0-9]+\.[0-9]+)\n?\Z",
             re.MULTILINE,
         ),
     ),

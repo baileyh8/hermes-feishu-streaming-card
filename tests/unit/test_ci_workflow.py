@@ -150,7 +150,7 @@ def test_github_actions_runs_full_pytest_matrix():
     assert "ParseFile" in text
     assert "install.ps1" in text
     assert "docker-compose-runtime-smoke:" in text
-    assert "docker compose -f docker-compose.example.yml config --quiet" in text
+    assert "docker compose --env-file tools/compose-release.env -f docker-compose.example.yml config --quiet" in text
     assert "docker compose -f docker-compose.smoke.yml up" in text
     assert "--detach --wait --wait-timeout 180" in text
     assert "docker compose -f docker-compose.smoke.yml run" in text
