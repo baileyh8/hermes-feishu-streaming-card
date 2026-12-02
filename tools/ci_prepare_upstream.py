@@ -64,7 +64,7 @@ def validate_manifest(manifest: Any) -> list[dict[str, str]]:
     seen_paths: set[str] = set()
     validated: list[dict[str, str]] = []
     for entry in manifest:
-        if not isinstance(entry, dict) or set(entry) != {"name", "ref", "path"}:
+        if not isinstance(entry, dict) or set(entry) not in ({"name", "ref", "path"}, {"name", "ref", "path", "tag"}):
             raise ValueError("Invalid source manifest entry")
         name, ref, path = entry["name"], entry["ref"], entry["path"]
         if not isinstance(name, str) or not name.strip():
@@ -75,7 +75,15 @@ def validate_manifest(manifest: Any) -> list[dict[str, str]]:
                 or path.split("/")[-1] in FORBIDDEN_NAMES or path in seen_paths):
             raise ValueError("Invalid or duplicate source manifest path")
         seen_paths.add(path)
-        validated.append({"name": name, "ref": ref.lower(), "path": path})
+        row = {"name": name, "ref": ref.lower(), "path": path}
+        if "tag" in entry:
+            tag = entry.get("tag")
+            if not isinstance(tag, str) or re.fullmatch(r"v[0-9]+[.][0-9]+[.][0-9]+", tag) is None:
+                raise ValueError("Invalid official source tag")
+            if path != ".upstream/" + tag[1:].replace(".", ""):
+                raise ValueError("Official source tag and path disagree")
+            row["tag"] = tag
+        validated.append(row)
     return validated
 
 
@@ -131,7 +139,15 @@ def prepare_upstream_worktrees(manifest_raw: Any, target_root: Path,
     _git(["init", "--bare", f"--template={template}", str(git_dir)], phase="init")
     _git(["-C", str(git_dir), "remote", "add", "origin", remote_url], phase="init")
     unique_refs = sorted({entry["ref"] for entry in entries})
-    _git(["-C", str(git_dir), "fetch", "--depth=1", remote_url, *unique_refs], phase="fetch")
+    tag_refs = sorted({"refs/tags/" + row["tag"] for row in entries if "tag" in row})
+    refspecs = [ref + ":" + ref for ref in tag_refs]
+    _git(["-C", str(git_dir), "fetch", "--depth=1", remote_url, *unique_refs, *refspecs], phase="fetch")
+    for row in entries:
+        if "tag" in row:
+            ref = "refs/tags/" + row["tag"] + "^{commit}"
+            peeled = _git(["-C", str(git_dir), "rev-parse", "--verify", ref], phase="verify-tag")
+            if peeled.lower() != row["ref"]:
+                raise RuntimeError("Official source tag differs from its pinned commit")
     # No automatic rollback deletes paths. GitHub retires its private workspace;
     # failed local invocations retain owned partial state for diagnosis.
     for entry in entries:

@@ -149,7 +149,7 @@ def main():
         plan = json.loads(args.plan.read_text())
         targets = plan["targets"]
 
-    if args.profile=="upstream" and args.group.startswith("upstream-"):
+    if args.profile=="upstream" and args.group == f"upstream-{sys.version_info.major}.{sys.version_info.minor}":
         # CI already checks out the immutable manifest. Collect the release's new
         # source-binding suites in the same shard union as earlier Hermes pins.
         manifest=json.loads((ROOT/"tools/upstream_fixtures.json").read_text())
