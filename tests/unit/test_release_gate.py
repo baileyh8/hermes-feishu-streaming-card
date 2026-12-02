@@ -42,8 +42,9 @@ def _write_markers(root: Path, version: str = "4.2.4") -> None:
         f'    HFC_VERSION: "${{HFC_VERSION:-v{version}}}"\n',
         encoding="utf-8",
     )
-    (root / ".github" / "workflows" / "tests.yml").write_text(
-        f"          HFC_VERSION: v{version}\n",
+    (root / "tools").mkdir(exist_ok=True)
+    (root / "tools" / "compose-release.env").write_text(
+        f"HFC_VERSION=v{version}\n",
         encoding="utf-8",
     )
 

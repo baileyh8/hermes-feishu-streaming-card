@@ -25,7 +25,8 @@ def test_current_release_markers_are_consistent():
     assert f'version = "{expected}"' in pyproject
     assert f"V{expected} sidecar configuration" in config.splitlines()[0]
     assert f'HFC_VERSION: "${{HFC_VERSION:-v{expected}}}"' in compose
-    assert f"HFC_VERSION: v{expected}" in workflow
+    assert "--env-file tools/compose-release.env" in workflow
+    assert (ROOT / "tools/compose-release.env").read_text().strip() == f"HFC_VERSION=v{expected}"
 
 
 def test_console_entrypoint_target_exists():
