@@ -2,7 +2,7 @@
 
 ## Current candidate
 
-This branch targets `5.0.33`. Supports PM installation and background reply delivery on official Hermes v0.23.5. [Release notes](release-notes-v5.0.33.en.md)
+This branch targets `5.0.34`。 [#564](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/564) · [Release notes](release-notes-v5.0.34.en.md)
 
 ## v5.0.32
 

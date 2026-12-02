@@ -290,6 +290,7 @@ def test_reusable_ci_checks_out_requested_ref_in_every_job():
             assert upstream_checkouts[fixture["path"]] == fixture["ref"]
         upstream_checkouts[fixture["path"]] = fixture["ref"]
     assert upstream_checkouts == {
+        ".upstream/0236": "a6d60eda2aa6d0bf59189a79647ca8e35600a141",
         **{
             f".upstream/{baseline}": evidence["commit"]
             for baseline, evidence in sources.items()

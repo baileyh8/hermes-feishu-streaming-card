@@ -2,7 +2,7 @@
 
 ## 当前候选
 
-本分支目标版本为 `5.0.33`。适配官方 Hermes v0.23.5 的 PM 安装和后台回复投递。 [发行说明](release-notes-v5.0.33.md)
+本分支目标版本为 `5.0.34`。 [#564](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/564) · [Release notes](release-notes-v5.0.34.md)
 
 ## v5.0.32
 

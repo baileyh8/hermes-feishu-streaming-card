@@ -4,6 +4,8 @@
 
 | Version | Highlights |
 |---|---|
+| [v5.0.34](release-notes-v5.0.34.en.md) | [#564](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/564) |
+| [v5.0.24](release-notes-v5.0.24.en.md) | PM recovery HOME checks, recovery order and opt-in native approval-rule hints |
 | [v5.0.23](release-notes-v5.0.23.en.md) | Completion-notification threshold, sender identity routing and bounded segmentation |
 | [v5.0.22](release-notes-v5.0.22.en.md) | Exact Hermes v0.23.1 compatibility, installation and CI diagnostics |
 | [v5.0.21](release-notes-v5.0.21.en.md) | Codex completion attribution and Windows subprocess encoding |

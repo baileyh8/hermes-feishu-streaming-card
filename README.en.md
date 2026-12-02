@@ -21,7 +21,7 @@ Use it when connecting [Hermes Agent](https://github.com/NousResearch/hermes-age
 
 [What’s new in V5](#whats-new-in-v5) · [Upgrade from V4.x](#upgrade-from-v4x-to-v5) · [Install](#quick-install) · [Configure](#configuration) · [Recent releases](#recent-releases) · [User guide](docs/user-guide.en.md) · [Contributors](#contributors)
 
-**V5: follow the task, continue the conversation, keep the complete result.** This page describes v5.0.33. Packages and checksums are available on GitHub once the version is published. [Release notes](docs/release-notes-v5.0.33.en.md) · [GitHub Releases](https://github.com/baileyh8/hermes-feishu-streaming-card/releases)
+**V5: follow the task, continue the conversation, keep the complete result.** This page describes v5.0.34. Packages and checksums are available on GitHub once the version is published. [Release notes](docs/release-notes-v5.0.34.en.md) · [GitHub Releases](https://github.com/baileyh8/hermes-feishu-streaming-card/releases)
 
 ## What's new in V5
 
@@ -129,7 +129,7 @@ These are real historical screenshots, not a claim that every detail matches V5.
 **Keep your existing bot.** Reuse the actual Hermes directory, configuration, credentials and profile. Example paths are not substitutes for your split-HOME, Docker or multi-instance layout.
 
 1. Record current HFC/Hermes versions and service managers. Back up configuration, `.env` and installer recovery material. After tasks finish, stop Gateway, Desktop and sidecar through their existing managers.
-2. After the tag is published, pin the installer to `v5.0.33` and supply the same configuration and credentials paths. The installer checks the provenance and compatibility of the old installation.
+2. After the tag is published, pin the installer to `v5.0.34` and supply the same configuration and credentials paths. The installer checks the provenance and compatibility of the old installation.
 3. If diagnostics require restoring old hooks first, use the official `restore` command they provide, then reinstall. Stop on unknown source drift; never edit installed `gateway/run.py` or delete manifests/backups to bypass checks.
 4. Opt into the task layout with the two fields above if desired. Keep credentials, routing, native-table settings and other reading preferences from your existing configuration.
 5. Restore the original service managers and restart Gateway/Desktop as directed. Check `status`, `doctor --explain` and `card-config --running`, then send a real message to verify the card and footer.
@@ -140,7 +140,7 @@ macOS / Linux example—replace these paths with those used by your current inst
 export HERMES_DIR="$HOME/.hermes/hermes-agent"
 export HFC_CONFIG="$HOME/.hermes/config.yaml"
 export HFC_ENV_FILE="$HOME/.hermes/.env"
-curl -fsSL https://raw.githubusercontent.com/baileyh8/hermes-feishu-streaming-card/v5.0.33/install.sh | bash -s -- --version v5.0.33 --config "$HFC_CONFIG" --env-file "$HFC_ENV_FILE"
+curl -fsSL https://raw.githubusercontent.com/baileyh8/hermes-feishu-streaming-card/v5.0.34/install.sh | bash -s -- --version v5.0.34 --config "$HFC_CONFIG" --env-file "$HFC_ENV_FILE"
 ```
 
 See the **[V4.x → V5 upgrade guide](docs/upgrade-v4-to-v5.en.md)** for Windows, Docker, split HOME, verification and rollback. Updating HFC is separate from updating Hermes; Feishu `/update` is not the plugin-version upgrade command.
@@ -176,7 +176,7 @@ Start or restart Hermes Gateway as directed by setup, then message the bot and c
 - **Docker:** inside an existing Hermes container, run the repository's installer:
 
 ```bash
-export FEISHU_APP_ID=cli_xxx FEISHU_APP_SECRET=xxx HFC_VERSION=v5.0.33
+export FEISHU_APP_ID=cli_xxx FEISHU_APP_SECRET=xxx HFC_VERSION=v5.0.34
 bash install-docker.sh
 ```
 
@@ -314,6 +314,7 @@ HFC uses a **sidecar-only** architecture: Hermes executes tasks, the installer m
 
 | Version | Highlights |
 |---|---|
+| [v5.0.34](docs/release-notes-v5.0.34.en.md) | [#564](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/564) |
 | [v5.0.33](docs/release-notes-v5.0.33.en.md) | Supports PM installation and background reply delivery on official Hermes v0.23.5. |
 | [v5.0.32](docs/release-notes-v5.0.32.en.md) | Background tasks suppress the native reply only after confirmed card delivery. Hermes can still send the answer if the card write fails. |
 | [v5.0.31](docs/release-notes-v5.0.31.en.md) | Hermes v0.23.4 compatibility (schema 54 / `Persistence`), streamed interim-commentary deduplication, and macOS CI fixture-git fix |
@@ -323,7 +324,6 @@ HFC uses a **sidecar-only** architecture: Hermes executes tasks, the installer m
 | [v5.0.27](docs/release-notes-v5.0.27.en.md) | Hermes v0.23.3 compatibility (schema 54 / `Persistence`) and intentional-silence `NO_REPLY` card settlement |
 | [v5.0.26](docs/release-notes-v5.0.26.en.md) | Hermes v0.23.2 compatibility, reversible installation and approval notifications |
 | [v5.0.25](docs/release-notes-v5.0.25.en.md) | Bounded terminal ACK reconciliation, Windows 5.1 credential probe and installation diagnostics |
-| [v5.0.24](docs/release-notes-v5.0.24.en.md) | PM recovery HOME checks, recovery order and opt-in native approval-rule hints |
 
 See [release history](docs/release-history.en.md) for earlier versions, and [CHANGELOG](CHANGELOG.md) or [GitHub Releases](https://github.com/baileyh8/hermes-feishu-streaming-card/releases) for the full record.
 
@@ -469,3 +469,5 @@ Thanks to [mingyangtech666](https://github.com/mingyangtech666) for the external
 </details>
 
 Thanks to [mouyong](https://github.com/mouyong) for the PM launcher and official-image installation evidence in Issue #462. Report evidence is credited separately from Git code authorship.
+
+Contributors to v5.0.34 · hfc-rsi-baileyh8 bot, baileyh8, Bailey
