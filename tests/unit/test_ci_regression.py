@@ -674,3 +674,30 @@ def test_linux_measured_weight_refresh_keeps_twenty_minute_estimate_margin():
     # this is not a CI completion guarantee or a runner-queue budget.
     assert measured["allowance_excludes_queue"] is True
     assert max(loads) + allowance < 1200
+
+
+def test_python314_feishu_sdk_compat_runs_legacy_then_exact_hermes_pair():
+    jobs = yaml.safe_load((ROOT / ".github/workflows/tests.yml").read_text())["jobs"]
+    steps = jobs["feishu-sdk-compat-python314"]["steps"]
+    names = [step.get("name") for step in steps]
+    pinned_name = "Test official Hermes v0.23.5 Feishu SDK compatibility"
+    assert names.index("Test Python 3.14 semantic slice fingerprints") < names.index(pinned_name)
+
+    legacy_install = next(step for step in steps if step.get("name") == "Install exact Feishu WebSocket compatibility matrix")
+    assert 'python -m pip install "lark-oapi==1.6.8" "websockets==15.0.1"' in legacy_install["run"]
+
+    legacy_test = next(step for step in steps if step.get("name") == "Test live handler compatibility")
+    assert legacy_test["env"] == {
+        "HFC_EXPECTED_LARK_OAPI": "1.6.8",
+        "HFC_EXPECTED_WEBSOCKETS": "15.0.1",
+    }
+    command = legacy_test["run"]
+
+    pinned = next(step for step in steps if step.get("name") == pinned_name)
+    assert pinned["env"] == {
+        "HFC_EXPECTED_LARK_OAPI": "1.7.5",
+        "HFC_EXPECTED_WEBSOCKETS": "15.0.1",
+    }
+    install, test = pinned["run"].strip().splitlines()
+    assert install == 'python -m pip install "lark-oapi==1.7.5" "websockets==15.0.1"'
+    assert test == command

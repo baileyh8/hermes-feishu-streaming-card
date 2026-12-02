@@ -749,6 +749,9 @@ jobs:
           python -m pip install -e ".[test]"
           python -m pip install "lark-oapi==1.6.8" "websockets==15.0.1"
       - name: Test live handler compatibility
+        env:
+          HFC_EXPECTED_LARK_OAPI: "1.6.8"
+          HFC_EXPECTED_WEBSOCKETS: "15.0.1"
         run: python -m pytest tests/integration/test_feishu_sdk_compat.py tests/unit/test_cold_start_card_callbacks.py -q
 
   feishu-sdk-compat-python314:
@@ -767,10 +770,21 @@ jobs:
           python -m pip install -e ".[test]"
           python -m pip install "lark-oapi==1.6.8" "websockets==15.0.1"
       - name: Test live handler compatibility
+        env:
+          HFC_EXPECTED_LARK_OAPI: "1.6.8"
+          HFC_EXPECTED_WEBSOCKETS: "15.0.1"
         run: python -m pytest tests/integration/test_feishu_sdk_compat.py tests/unit/test_cold_start_card_callbacks.py -q
 
       - name: Test Python 3.14 semantic slice fingerprints
         run: python -m pytest tests/unit/test_hook_runtime.py -k "slice or literal_slice" -q
+
+      - name: Test official Hermes v0.23.5 Feishu SDK compatibility
+        env:
+          HFC_EXPECTED_LARK_OAPI: "1.7.5"
+          HFC_EXPECTED_WEBSOCKETS: "15.0.1"
+        run: |
+          python -m pip install "lark-oapi==1.7.5" "websockets==15.0.1"
+          python -m pytest tests/integration/test_feishu_sdk_compat.py tests/unit/test_cold_start_card_callbacks.py -q
 
   docker-compose-runtime-smoke:
     runs-on: ubuntu-latest
