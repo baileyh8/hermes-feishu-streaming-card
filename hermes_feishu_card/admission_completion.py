@@ -35,6 +35,7 @@ from .admission_topology_0226 import (
     CORE_HASHES_0234 as _V0234_CORE_HASHES,
     CORE_HASHES_0235 as _V0235_CORE_HASHES,
     CORE_HASHES_0236 as _V0236_CORE_HASHES,
+    CORE_HASHES_0100 as _V0100_CORE_HASHES,
     DECORATED_0230 as _V0230_DECORATED,
     DECORATED_0231 as _V0231_DECORATED,
     DECORATED_0232 as _V0232_DECORATED,
@@ -42,6 +43,7 @@ from .admission_topology_0226 import (
     DECORATED_0234 as _V0234_DECORATED,
     DECORATED_0235 as _V0235_DECORATED,
     DECORATED_0236 as _V0236_DECORATED,
+    DECORATED_0100 as _V0100_DECORATED,
     FUNCTIONS_0230 as _V0230_FUNCTIONS,
     FUNCTIONS_0231 as _V0231_FUNCTIONS,
     FUNCTIONS_0232 as _V0232_FUNCTIONS,
@@ -49,6 +51,7 @@ from .admission_topology_0226 import (
     FUNCTIONS_0234 as _V0234_FUNCTIONS,
     FUNCTIONS_0235 as _V0235_FUNCTIONS,
     FUNCTIONS_0236 as _V0236_FUNCTIONS,
+    FUNCTIONS_0100 as _V0100_FUNCTIONS,
     OPTIONAL_MODULES_0230 as _V0230_OPTIONAL_MODULES,
     OPTIONAL_MODULES_0231 as _V0231_OPTIONAL_MODULES,
     OPTIONAL_MODULES_0232 as _V0232_OPTIONAL_MODULES,
@@ -56,6 +59,7 @@ from .admission_topology_0226 import (
     OPTIONAL_MODULES_0234 as _V0234_OPTIONAL_MODULES,
     OPTIONAL_MODULES_0235 as _V0235_OPTIONAL_MODULES,
     OPTIONAL_MODULES_0236 as _V0236_OPTIONAL_MODULES,
+    OPTIONAL_MODULES_0100 as _V0100_OPTIONAL_MODULES,
     SOURCE_HASHES_0227 as _V0227_SOURCE_HASHES,
     SOURCE_HASHES_0230 as _V0230_SOURCE_HASHES,
     SOURCE_HASHES_0231 as _V0231_SOURCE_HASHES,
@@ -64,6 +68,7 @@ from .admission_topology_0226 import (
     SOURCE_HASHES_0234 as _V0234_SOURCE_HASHES,
     SOURCE_HASHES_0235 as _V0235_SOURCE_HASHES,
     SOURCE_HASHES_0236 as _V0236_SOURCE_HASHES,
+    SOURCE_HASHES_0100 as _V0100_SOURCE_HASHES,
 )
 
 # Public provenance names for pinned-source contract tests.
@@ -128,6 +133,11 @@ SOURCE_COHORTS += (_V0235_CORE_HASHES,)
 # v0.23.6 keeps the v0.23.5 admission functions and Persistence owner while
 # updating the exact Gateway/Persistence source bytes and display carriers.
 SOURCE_COHORTS += (_V0236_CORE_HASHES,)
+# v1.0.0 (2e0157dd9307) keeps the v0.23.6 admission functions, Persistence
+# owner and the byte-identical Base extraction seam while drifting 33 of the
+# 47 closure files. Base's processing body moved behind an exact prefetch
+# wrapper, verified by the split base contract at install time.
+SOURCE_COHORTS += (_V0100_CORE_HASHES,)
 
 Finish = Callable[[Any, bool], Awaitable[None]]
 
@@ -336,6 +346,15 @@ def _verified() -> tuple[ModuleType, ModuleType] | None:
             functions=_V0236_FUNCTIONS,
             decorated=_V0236_DECORATED,
             optional_modules=_V0236_OPTIONAL_MODULES,
+        ):
+            return None
+    elif _V0100_CORE_HASHES in cohorts:
+        from .admission_topology_0226 import verified
+        if root is None or not verified(
+            root, modules[0], modules[1], _V0100_SOURCE_HASHES,
+            functions=_V0100_FUNCTIONS,
+            decorated=_V0100_DECORATED,
+            optional_modules=_V0100_OPTIONAL_MODULES,
         ):
             return None
     return modules[0], modules[1]
