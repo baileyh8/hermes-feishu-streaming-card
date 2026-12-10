@@ -353,23 +353,57 @@ def _verified_with_mode() -> tuple[ModuleType, ModuleType, bool] | None:
     return verified[0], authority_mod, persistence_mode
 
 
-def mode(values: dict[str, Any]) -> str:
-    """ordinary, handoff, or native (unknown admitted execution must fail open)."""
+ORDINARY_ON_UNVERIFIED_SOURCE_ENV = "HFC_ORDINARY_ON_UNVERIFIED_SOURCE"
+
+
+def ordinary_on_unverified_source() -> bool:
+    """Explicit opt-in: card delivery via the ordinary path on unverified sources."""
+    return os.environ.get(ORDINARY_ON_UNVERIFIED_SOURCE_ENV, "").strip().lower() in {
+        "1",
+        "true",
+        "yes",
+        "on",
+    }
+
+
+def cohort_verified() -> bool:
+    """Whether the loaded admission sources match a pinned Hermes cohort."""
+    return _verified() is not None
+
+
+def admitted_execution_active() -> bool:
+    """Whether the current task runs inside a claimed Hermes admission."""
     ingress = sys.modules.get("gateway.session_ingress")
     if ingress is None:
-        return "ordinary"
+        return False
     flag = getattr(ingress, "executing_admission", None)
     try:
-        active = isinstance(flag, ContextVar) and flag.get() is True
+        return isinstance(flag, ContextVar) and flag.get() is True
     except LookupError:
-        active = False
-    if not active:
+        return False
+
+
+def mode(values: dict[str, Any]) -> str:
+    """ordinary, handoff, or native (unknown admitted execution must fail open)."""
+    if sys.modules.get("gateway.session_ingress") is None:
+        return "ordinary"
+    if not admitted_execution_active():
         return (
             "native"
             if getattr(values.get("event"), "_claimed_owner", None)
             else "ordinary"
         )
-    return "handoff" if _verified() is not None else "native"
+    if _verified() is not None:
+        return "handoff"
+    # No pinned cohort matches the loaded Hermes admission sources (a Hermes
+    # release whose topology HFC does not carry yet). The upstream fallback is
+    # native text, which silently drops the conversation card on every turn.
+    # The ordinary card path is the same path unadmitted turns already take, so
+    # with an explicit opt-in the card keeps working and no exact-admission ACK
+    # is ever granted on unverified sources.
+    if ordinary_on_unverified_source():
+        return "ordinary"
+    return "native"
 
 
 def _text(value: Any, *, empty: bool = False) -> str | None:

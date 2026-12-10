@@ -2602,6 +2602,14 @@ async def emit_from_hermes_locals_async(
 def can_stage_exact_base_completion(local_vars: dict[str, Any]) -> bool:
     """Return whether Base will still own one exact final-text decision."""
     try:
+        # Exact staging is only consumable by a verified admission handoff. Inside
+        # an admitted turn whose sources match no pinned cohort the stage would be
+        # created and never consumed, so the card is dropped and delivery falls
+        # back to native text. Outside admission (no ingress module) keep the
+        # previous behaviour.
+        from .admission_completion import admitted_execution_active, mode as _admission_mode
+        if admitted_execution_active() and _admission_mode(local_vars) != "handoff":
+            return False
         source = local_vars.get("source")
         if _platform_name(local_vars, source) != "feishu":
             return False
@@ -3216,6 +3224,7 @@ def admission_completion_mode(local_vars: dict[str, Any]) -> str:
         _prepare_failed,
         admission_identity_ready,
         admission_readiness_reason,
+        cohort_verified,
         extractor_available,
         mode,
         unsupported_reason,
@@ -3223,6 +3232,10 @@ def admission_completion_mode(local_vars: dict[str, Any]) -> str:
     value = mode(local_vars)
     if value == "native":
         _hfc_warn("admission completion retains native: " + unsupported_reason())
+    elif value == "ordinary" and not cohort_verified():
+        # Opted-in fallback on an unpinned Hermes release: say it once per process
+        # so operators know the card uses the ordinary path, not exact admission.
+        _warn_ordinary_card_path_once(unsupported_reason())
     if value == "handoff":
         if not admission_identity_ready(local_vars):
             _prepare_failed(admission_readiness_reason(local_vars))
@@ -5155,6 +5168,18 @@ def _hfc_warn(message: str) -> None:
         print(f"[hermes-feishu-card] {message}", file=sys.stderr)
     except BaseException:
         pass
+
+
+_ORDINARY_CARD_PATH_WARNED = False
+
+
+def _warn_ordinary_card_path_once(reason: str) -> None:
+    """One observation per process for the opted-in ordinary card-path fallback."""
+    global _ORDINARY_CARD_PATH_WARNED
+    if _ORDINARY_CARD_PATH_WARNED:
+        return
+    _ORDINARY_CARD_PATH_WARNED = True
+    _hfc_warn("admission completion uses the ordinary card path: " + reason)
 
 
 def _warn_stage_diagnostic(reason: str) -> None:
