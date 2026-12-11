@@ -73,6 +73,15 @@ def test_unverified_source_opt_in_values(monkeypatch):
         assert ac.ordinary_on_unverified_source() is False
 
 
+def test_claimed_owner_after_admission_exits(unverified_ingress, monkeypatch):
+    """Delivery can run after executing_admission left scope; the card must survive."""
+    unverified_ingress.executing_admission.set(False)
+    monkeypatch.delenv(ENV, raising=False)
+    assert ac.mode(_values()) == "native"
+    monkeypatch.setenv(ENV, "1")
+    assert ac.mode(_values()) == "ordinary"
+
+
 def test_exact_staging_requires_handoff(unverified_ingress, monkeypatch):
     """An unverified source must never stage: the stage would never be consumed."""
 

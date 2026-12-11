@@ -388,6 +388,16 @@ def mode(values: dict[str, Any]) -> str:
     if sys.modules.get("gateway.session_ingress") is None:
         return "ordinary"
     if not admitted_execution_active():
+        # An admitted turn can reach the delivery stage after ``executing_admission``
+        # has already left scope while the event still carries a claimed owner. The
+        # upstream rule fails open to native text there, which drops the card, so
+        # the same opt-in applies to this shape as well.
+        if (
+            getattr(values.get("event"), "_claimed_owner", None)
+            and _verified() is None
+            and ordinary_on_unverified_source()
+        ):
+            return "ordinary"
         return (
             "native"
             if getattr(values.get("event"), "_claimed_owner", None)
