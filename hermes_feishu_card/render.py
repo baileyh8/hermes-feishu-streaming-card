@@ -1135,8 +1135,10 @@ def _render_status(
     session: CardSession, *, status_config: Optional[StatusConfig] = None
 ) -> Dict[str, str]:
     if session.delivery_kind == "notice":
+        # The notice body already carries its state pill; repeating it in the
+        # header sub-title makes a two-line header say 已完成 twice.
         return {
-            "subtitle": "已完成" if session.status == "completed" else "",
+            "subtitle": "",
             "template": _notice_template(session.notice_level),
         }
     display_status = resolve_display_status(session, status_config or StatusConfig.defaults()).value
