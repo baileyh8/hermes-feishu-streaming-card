@@ -2551,7 +2551,9 @@ def test_render_independent_notice_card_uses_notice_title_and_status():
 
     assert card["header"]["title"]["content"] == "技能加载"
     assert card["header"]["template"] == "blue"
-    assert card["header"]["subtitle"]["content"] == "已完成"
+    # The state pill in the body already says 已完成; the header sub-title no
+    # longer repeats it.
+    assert "subtitle" not in card["header"]
     assert "Reading skill hermes-agent" in str(card)
     assert "生成中" not in str(card)
 
