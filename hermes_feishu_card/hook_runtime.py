@@ -2641,6 +2641,12 @@ def _exact_base_delivery_hook_available() -> bool:
         method = getattr(BasePlatformAdapter, "_process_message_background", None)
         code = getattr(method, "__code__", None)
         names = set(getattr(code, "co_names", ()) or ())
+        # v1.0.x: the background body moved into a separate
+        # ``_process_message_in_task``; the wrapper only prepares scopes and
+        # delegates. Fold the inner names in so the decomposed delivery
+        # contract is still recognisable.
+        in_task = getattr(BasePlatformAdapter, "_process_message_in_task", None)
+        names |= set(getattr(getattr(in_task, "__code__", None), "co_names", ()) or ())
         if {"prepare_exact_base_final_delivery", "finalize_exact_base_no_text"}.issubset(names):
             return True
         send = getattr(BasePlatformAdapter, "_send_final_text", None)
