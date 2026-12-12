@@ -42,6 +42,8 @@
     - 同运行用户、共享认证目录与保留诊断输出的启动示例。
 11. [Hermes 最新源码与完整性迁移](hermes-decomposed-patcher.md)
     - 固定正式版/主分支兼容基线，无 Git 快照证据与安全迁移边界。
+12. [`hermes update` 之后的恢复](post-hermes-update-recovery.md)
+    - 适合源码注入型安装在 Hermes 自更新后「sidecar 全绿但卡片消失」时按序恢复：注入层计数、manifest 假警报、shim 与 `.pth` 重建、补丁 mtime 判据、真实回合验收。
 
 ## 当前核心能力
 
