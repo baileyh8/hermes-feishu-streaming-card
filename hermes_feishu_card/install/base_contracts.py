@@ -337,14 +337,31 @@ return result, delivery_adapter
         raise ValueError("could not find safe BasePlatformAdapter contract")
 
 
+_PROCESS_WRAPPER_0100 = '''from gateway.profile_scope_prefetch import prefetched_delivery_scopes
+async with prefetched_delivery_scopes(self, event):
+    await self._process_message_in_task(event, session_key)
+'''
+
+
+def _process_signature_is_exact(node: ast.AsyncFunctionDef, positional: tuple[str, ...]) -> bool:
+    args = node.args
+    return (
+        tuple(arg.arg for arg in (*args.posonlyargs, *args.args)) == positional
+        and not args.kwonlyargs
+        and args.vararg is None
+        and args.kwarg is None
+    )
+
+
 def _find_exact_base_process_method(tree: ast.Module) -> ast.AsyncFunctionDef:
+    error = "could not find safe BasePlatformAdapter contract"
     classes = [
         node
         for node in tree.body
         if isinstance(node, ast.ClassDef) and node.name == "BasePlatformAdapter"
     ]
     if len(classes) != 1:
-        raise ValueError("could not find safe BasePlatformAdapter contract")
+        raise ValueError(error)
     methods = [
         node
         for node in classes[0].body
@@ -352,8 +369,34 @@ def _find_exact_base_process_method(tree: ast.Module) -> ast.AsyncFunctionDef:
         and node.name == "_process_message_background"
     ]
     if len(methods) != 1:
-        raise ValueError("could not find safe BasePlatformAdapter contract")
-    return methods[0]
+        raise ValueError(error)
+    background = methods[0]
+    body = background.body
+    if (body and isinstance(body[0], ast.Expr)
+            and isinstance(body[0].value, ast.Constant)
+            and isinstance(body[0].value.value, str)):
+        body = body[1:]
+    if [ast.dump(node) for node in body] != [
+        ast.dump(node) for node in ast.parse(_PROCESS_WRAPPER_0100).body
+    ]:
+        # ≤0.23.6 full-body layout: the processing statements live here.
+        return background
+    # v1.0.0 (2e0157dd9307) exact prefetch wrapper: the processing body moved
+    # into _process_message_in_task. Accept only the verified split with the
+    # exact signatures, never a looser shape.
+    if not _process_signature_is_exact(background, ("self", "event", "session_key")):
+        raise ValueError(error)
+    in_task = [
+        node
+        for node in classes[0].body
+        if isinstance(node, ast.AsyncFunctionDef)
+        and node.name == "_process_message_in_task"
+    ]
+    if len(in_task) != 1 or not _process_signature_is_exact(
+        in_task[0], ("self", "event", "session_key")
+    ):
+        raise ValueError(error)
+    return in_task[0]
 
 
 def _has_decomposed_base(tree: ast.Module) -> bool:

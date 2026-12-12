@@ -29,6 +29,7 @@ from ._writer_0233 import FAMILY_SOURCES as _PM_0233_SOURCES, LAUNCH_SOURCES as 
 from ._writer_0234 import FAMILY_SOURCES as _PM_0234_SOURCES, LAUNCH_SOURCES as _PM_0234_LAUNCH
 from ._writer_0235 import FAMILY_SOURCES as _PM_0235_SOURCES, LAUNCH_SOURCES as _PM_0235_LAUNCH
 from ._writer_0236 import FAMILY_SOURCES as _PM_0236_SOURCES, LAUNCH_SOURCES as _PM_0236_LAUNCH
+from ._writer_0102 import FAMILY_SOURCES as _PM_0102_SOURCES, LAUNCH_SOURCES as _PM_0102_LAUNCH
 
 from .file_transaction import BINARY_FLAG
 
@@ -323,7 +324,7 @@ FAMILIES["pm-main-4e58"] = {
 # The CLI migrates configuration only once per install identity. Bind the
 # read-only decision helpers as well as the writer; a restored older preimage
 # must not be migrated merely because its schema is below the latest one.
-BOOT_GATE_FAMILIES = frozenset(('pm-main', 'pm-0223', 'pm-0221', 'pm-0224', 'pm-0225', 'pm-0226', 'pm-0227', 'pm-0230', 'pm-0231', 'pm-0232', 'pm-0233', 'pm-0234', 'pm-0235', 'pm-0236', 'pm-main-4e58'))
+BOOT_GATE_FAMILIES = frozenset(('pm-main', 'pm-0223', 'pm-0221', 'pm-0224', 'pm-0225', 'pm-0226', 'pm-0227', 'pm-0230', 'pm-0231', 'pm-0232', 'pm-0233', 'pm-0234', 'pm-0235', 'pm-0236', 'pm-0102', 'pm-main-4e58'))
 FAMILIES['pm-main'] = {**FAMILIES['pm-main'],
     'hermes_cli/boot_bootstrap.py': 'ff1cbe91e3ff860ac5c342df0fee581f9393c354f5ce4db3bdebdef332b31ebc',
     'hermes_cli/post_update.py': 'd025e7746a691d753372cac32c64b9ca9121744811f49fb64e822c769a8fea3e',
@@ -412,6 +413,7 @@ FAMILIES["pm-0233"] = dict(_PM_0233_SOURCES)
 FAMILIES["pm-0234"] = dict(_PM_0234_SOURCES)
 FAMILIES["pm-0235"] = dict(_PM_0235_SOURCES)
 FAMILIES["pm-0236"] = dict(_PM_0236_SOURCES)
+FAMILIES["pm-0102"] = dict(_PM_0102_SOURCES)
 
 # The official launch bootstrap executes these files before the writer plan.
 # They are intentionally separate from FAMILIES: the writer contract and the
@@ -462,6 +464,7 @@ LAUNCH_SOURCES["pm-0233"] = dict(_PM_0233_LAUNCH)
 LAUNCH_SOURCES["pm-0234"] = dict(_PM_0234_LAUNCH)
 LAUNCH_SOURCES["pm-0235"] = dict(_PM_0235_LAUNCH)
 LAUNCH_SOURCES["pm-0236"] = dict(_PM_0236_LAUNCH)
+LAUNCH_SOURCES["pm-0102"] = dict(_PM_0102_LAUNCH)
 
 
 def _digest(path: Path) -> str:
@@ -582,7 +585,8 @@ def _verify_launch_root(root: Path) -> Path:
             ) from exc
         if stat.S_ISLNK(metadata.st_mode):
             raise ConfigBytesRefused(
-                "official launch ancestor is a symlink",
+                "official launch ancestor is a symlink: %s "
+                "(pass a resolved path; on macOS /tmp -> /private/tmp)" % ancestor,
                 code="launch-ancestor-symlink",
                 stage="launch",
             )
@@ -1034,7 +1038,7 @@ def no_setup_provider_metadata(*args,**kwargs):
     if caller.f_globals.get('__name__')=='hermes_cli.config' and caller.f_code.co_name=='_inject_profile_env_vars':
         raise RuntimeError('setup prompt metadata is excluded from byte planning')
     deny('provider-metadata','profile')
-if request['family'] in ('pm-0232', 'pm-0233', 'pm-0234', 'pm-0235', 'pm-0236'):
+if request['family'] in ('pm-0232', 'pm-0233', 'pm-0234', 'pm-0235', 'pm-0236', 'pm-0102'):
     # This config defers descriptive provider metadata until first use.
     config=module('hermes_cli.config','hermes_cli/config.py')
 else:
@@ -1053,7 +1057,7 @@ try:
             deny('startup-migration-incomplete','migration')
 except Exception:
     deny('startup-migration-failed','migration')
-utils_source='utils/__init__.py' if request['family'] in ('pm-0232', 'pm-0233', 'pm-0234', 'pm-0235', 'pm-0236') else 'utils.py'
+utils_source='utils/__init__.py' if request['family'] in ('pm-0232', 'pm-0233', 'pm-0234', 'pm-0235', 'pm-0236', 'pm-0102') else 'utils.py'
 module('utils',utils_source)
 desired=request['desired']
 fixed=request['family']=='fixed'
@@ -1161,15 +1165,19 @@ def verify_0226_admission(
         required_version = 54
     if sources is not None and sources == FAMILIES.get("pm-0236"):
         required_version = 56
+    if sources is not None and sources == FAMILIES.get("pm-0102"):
+        required_version = 57
     if type(version) is not int or version != required_version:
         raise ConfigBytesRefused(
-            ("Hermes v0.23.6 config migration must complete before HFC installation; "
+            ("Hermes v1.0.2 config migration must complete before HFC installation; "
+             if required_version == 57 else
+             "Hermes v0.23.6 config migration must complete before HFC installation; "
              if required_version == 56 else
-             ("Hermes v0.23.3–v0.23.5 config migration must complete before HFC installation; "
+             "Hermes v0.23.3–v0.23.5 config migration must complete before HFC installation; "
              if required_version == 54 else
-             ("Hermes v0.23.1/v0.23.2 config migration must complete before HFC installation; "
+             "Hermes v0.23.1/v0.23.2 config migration must complete before HFC installation; "
              if required_version == 53 else
-             "Hermes v0.22.6/v0.22.7/v0.23.0 config migration must complete before HFC installation; "))) +
+             "Hermes v0.22.6/v0.22.7/v0.23.0 config migration must complete before HFC installation; ") +
             "run the normal Hermes upgrade/config migrate flow, do not edit the version stamp",
             code="upstream-migration-required", stage="migration")
     section = config.get("plugins", {})

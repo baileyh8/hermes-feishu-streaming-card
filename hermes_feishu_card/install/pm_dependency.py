@@ -778,14 +778,14 @@ def _verify_observer_writer_before_admission(root: Path, *, family: str | None =
             except ConfigBytesRefused:
                 legacy_9b904.verify_source(root)
                 return legacy_9b904.ADAPTER_ID
-            if selected in ("pm-0226", "pm-0227", "pm-0230", "pm-0231", "pm-0232", "pm-0233", "pm-0234", "pm-0235", "pm-0236"):
+            if selected in ("pm-0226", "pm-0227", "pm-0230", "pm-0231", "pm-0232", "pm-0233", "pm-0234", "pm-0235", "pm-0236", "pm-0102"):
                 verify_0226_admission(root, python, home, sources=FAMILIES[selected])
             return selected
         if family == legacy_9b904.ADAPTER_ID:
             legacy_9b904.verify_source(root)
             return family
         selected = verify_launch_sources(root, family=family)
-        if selected in ("pm-0226", "pm-0227", "pm-0230", "pm-0231", "pm-0232", "pm-0233", "pm-0234", "pm-0235", "pm-0236"):
+        if selected in ("pm-0226", "pm-0227", "pm-0230", "pm-0231", "pm-0232", "pm-0233", "pm-0234", "pm-0235", "pm-0236", "pm-0102"):
             verify_0226_admission(root, python, home, sources=FAMILIES[selected])
         return selected
     except (ConfigBytesRefused, legacy_9b904.LegacyAdoptionRefused, OSError) as exc:
