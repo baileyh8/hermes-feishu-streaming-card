@@ -585,7 +585,8 @@ def _verify_launch_root(root: Path) -> Path:
             ) from exc
         if stat.S_ISLNK(metadata.st_mode):
             raise ConfigBytesRefused(
-                "official launch ancestor is a symlink",
+                "official launch ancestor is a symlink: %s "
+                "(pass a resolved path; on macOS /tmp -> /private/tmp)" % ancestor,
                 code="launch-ancestor-symlink",
                 stage="launch",
             )
