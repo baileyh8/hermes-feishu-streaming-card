@@ -2672,9 +2672,22 @@ def _exact_base_delivery_hook_available() -> bool:
             )
             if (
                 callback is not None
-                and {"text_content", "reply_to", "metadata"}.issubset(callback.co_freevars)
+                and {"text_content", "reply_to"}.issubset(callback.co_freevars)
+                # v0.23.2-1.0.2 close over ``metadata``; v1.0.3's inlined
+                # bracket takes it as the callback parameter instead, so accept
+                # it from either the closure or the local slots.
+                and "metadata" in set(callback.co_freevars) | set(callback.co_varnames)
                 and {"prepare_decomposed_base_final_delivery", "_send_with_retry"}.issubset(callback.co_names)
-                and ledger.__globals__.get("ledger_bracket") is ledger_bracket
+                and (
+                    ledger.__globals__.get("ledger_bracket") is ledger_bracket
+                    # v1.0.3's inlined bracket imports ``ledger_bracket`` from
+                    # inside the function, so it is a local, not a module
+                    # global. Accept the verified local import only.
+                    or (
+                        "gateway.platforms.base_delivery_ledger" in ledger_names
+                        and "ledger_bracket" in ledger_names
+                    )
+                )
                 and {"_record_delivery_obligation", "_finalize_delivery_obligation"}.issubset(
                     ledger_bracket.__code__.co_names
                 )
