@@ -440,6 +440,9 @@ def restore_bytes(before: bytes, current: bytes, receipt: Any) -> bytes:
         elif (_lookup(old.root, entry_path) is None and isinstance(entry_node, yaml.MappingNode)
               and len(entry_node.value) == 1):
             text = _remove_pair(text, entry_path)
+        elif (isinstance(old_entry_node, yaml.MappingNode) and old_entry_node.value
+              and isinstance(entry_node, yaml.MappingNode) and len(entry_node.value) == 1):
+            text = _fold_mapping(text, current_doc, entry_path)
         else:
             text = _remove_pair(text, override_path)
     elif old_entry["allow_tool_override"] is not False:

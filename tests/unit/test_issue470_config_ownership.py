@@ -714,3 +714,88 @@ def test_hermes_v0101_strict_reader_loads_restored_empty_entries(tmp_path, monke
     assert loaded["plugins"] == {
         "disabled": [], "auto_apply": True, "entries": {},
         "enabled": ["alpha", "beta", "first", "second", "third", "fourth", "fifth"]}
+
+
+_USER_ENTRY_BEFORE = (
+    b"_config_version: 57\nplugins:\n  enabled:\n    - other\n  entries:\n    hermes-feishu-card:\n"
+    b"      custom: keep\n  auto_apply: true\n")
+_USER_ENTRY_CURRENT = (
+    b"_config_version: 57\nplugins:\n  enabled:\n    - hermes-feishu-card\n    - other\n  entries:\n"
+    b"    hermes-feishu-card:\n      allow_tool_override: false\n  auto_apply: true\n")
+
+
+def test_user_removed_entry_settings_are_restored_as_empty_entry():
+    before, current = _USER_ENTRY_BEFORE, _USER_ENTRY_CURRENT
+    restored = _receipted_restore(before, current)
+    assert restored == (
+        b"_config_version: 57\nplugins:\n  enabled:\n    - other\n  entries:\n"
+        b"    hermes-feishu-card: {}\n  auto_apply: true\n")
+    plugins = yaml.safe_load(restored)["plugins"]
+    assert plugins["entries"] == {"hermes-feishu-card": {}} and plugins["auto_apply"] is True
+    assert plugins["enabled"] == ["other"]
+    assert b"custom" not in restored
+    assert plugin_config_delta._same_state(
+        plugin_config_delta._state(plugin_config_delta._parse(restored)),
+        plugin_config_delta._state(plugin_config_delta._parse(before)))
+    plugin_config_delta._assert_unowned_unchanged(plugin_config_delta._parse(current), restored)
+    rebound = plugin_config_delta.make_receipt(restored, current)
+    assert plugin_config_delta.classify(restored, current, rebound) == "installed"
+    assert plugin_config_delta.classify(restored, restored, rebound, allow_restored=True) == "restored"
+    assert plugin_config_delta.restore_bytes(restored, current, rebound) == restored
+
+
+def test_empty_entry_fold_keeps_other_plugin_entries():
+    before = (b"plugins:\n  enabled: [hermes-feishu-card]\n  entries:\n    hermes-feishu-card:\n"
+              b"      custom: keep\n    another-plugin:\n      flag: keep\n")
+    current = (b"plugins:\n  enabled: [hermes-feishu-card]\n  entries:\n    another-plugin:\n"
+               b"      flag: keep\n    hermes-feishu-card:\n      allow_tool_override: false\n")
+    restored = _receipted_restore(before, current)
+    assert restored == (b"plugins:\n  enabled: [hermes-feishu-card]\n  entries:\n"
+                        b"    another-plugin:\n      flag: keep\n    hermes-feishu-card: {}\n")
+
+
+def test_entries_fold_leaves_later_third_party_entries_in_place():
+    # Only the owned entry goes; the entries fold needs an otherwise empty mapping.
+    before = (b"plugins:\n  enabled: [alpha]\n  entries:\n    hermes-lark-streaming:\n"
+              b"      allow_tool_override: false\n")
+    current = (b"plugins:\n  enabled: [alpha, hermes-feishu-card]\n  entries:\n"
+               b"    another-plugin:\n      flag: keep\n"
+               b"    hermes-feishu-card:\n      allow_tool_override: false\n")
+    assert _receipted_restore(before, current) == (
+        b"plugins:\n  enabled: [alpha]\n  entries:\n    another-plugin:\n      flag: keep\n")
+
+
+def test_entry_fold_leaves_still_present_settings_in_place():
+    # Only the owned override goes; the entry fold needs an otherwise empty mapping.
+    current = _USER_ENTRY_CURRENT.replace(
+        b"      allow_tool_override: false\n",
+        b"      allow_tool_override: false\n      custom: keep\n")
+    assert _receipted_restore(_USER_ENTRY_BEFORE, current) == (
+        b"_config_version: 57\nplugins:\n  enabled:\n    - other\n  entries:\n"
+        b"    hermes-feishu-card:\n      custom: keep\n  auto_apply: true\n")
+
+
+@pytest.mark.parametrize("newline", [b"\n", b"\r\n"])
+@pytest.mark.parametrize("final_newline", [True, False])
+def test_empty_entry_fold_keeps_indent_and_line_endings(newline, final_newline):
+    ending = newline if final_newline else b""
+    before = newline.join([
+        b"plugins:", b"  enabled: [hermes-feishu-card]", b"  entries:", b"    hermes-feishu-card:",
+        b"      custom: keep"]) + ending
+    current = newline.join([
+        b"plugins:", b"  enabled: [hermes-feishu-card]", b"  entries:", b"    hermes-feishu-card:",
+        b"      allow_tool_override: false"]) + ending
+    assert _receipted_restore(before, current) == newline.join([
+        b"plugins:", b"  enabled: [hermes-feishu-card]", b"  entries:",
+        b"    hermes-feishu-card: {}"]) + ending
+
+
+@pytest.mark.parametrize("block, reason", [
+    (b"    hermes-feishu-card:\n      allow_tool_override: false # note\n", "comments"),
+    (b"    hermes-feishu-card: {allow_tool_override: false}\n", "flow"),
+])
+def test_empty_entry_fold_refuses_comments_and_flow_syntax(block, reason):
+    before = b"plugins:\n  enabled: [hermes-feishu-card]\n  entries:\n    hermes-feishu-card:\n      custom: keep\n"
+    current = b"plugins:\n  enabled: [hermes-feishu-card]\n  entries:\n" + block
+    with pytest.raises(plugin_config_delta.ConfigDeltaRefused, match=reason):
+        _receipted_restore(before, current)
