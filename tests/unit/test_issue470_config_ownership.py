@@ -697,10 +697,26 @@ def test_empty_entries_fold_refuses_comments_and_ambiguous_syntax(block, reason)
         _receipted_restore(before, current)
 
 
+def _pinned_v0101_root() -> Path:
+    configured = os.environ.get("HFC_UPSTREAM_0101_ROOT")
+    if not configured:
+        if os.environ.get("HFC_REQUIRE_0101_PIN") == "1":
+            pytest.fail("required v1.0.1 pinned source missing")
+        pytest.skip("v1.0.1 pinned source not supplied")
+    root = Path(configured)
+    head = subprocess.check_output(
+        ["git", "-C", str(root), "rev-parse", "HEAD"], text=True, timeout=10
+    )
+    assert head.strip() == "1432f26bd6df5474ce36fb3c77acf4555de283c7"
+    assert not subprocess.check_output(
+        ["git", "-C", str(root), "status", "--porcelain"], timeout=10
+    )
+    return root
+
+
 def test_hermes_v0101_strict_reader_loads_restored_empty_entries(tmp_path, monkeypatch):
     if sys.version_info < (3, 11):
         pytest.skip("Hermes v1.0.1 requires Python >=3.11")
-    from tests.integration.test_v0101_admission_replay import pinned_v0101_root
     from tests.integration.test_v0234_source_binding import _isolated_hermes_modules
     config = tmp_path / "config.yaml"
     config.write_bytes(_receipted_restore(
@@ -708,7 +724,7 @@ def test_hermes_v0101_strict_reader_loads_restored_empty_entries(tmp_path, monke
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setenv("HERMES_HOME", str(tmp_path))
     monkeypatch.setattr(sys, "dont_write_bytecode", True)
-    with _isolated_hermes_modules(pinned_v0101_root()):
+    with _isolated_hermes_modules(_pinned_v0101_root()):
         from hermes_cli.config_strict_read import require_readable_strict_config
         loaded = require_readable_strict_config(config)
     assert loaded["plugins"] == {
