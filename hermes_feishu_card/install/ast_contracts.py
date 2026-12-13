@@ -13,6 +13,8 @@ _DELIVER_ATTACHMENTS_PATTERNS = (
     "await self._deliver_attachments(event, extracted, _final_thread_metadata, anything_sent=delivery_attempted or _tts_caption_delivered, record_delivery=_record_delivery)",
     # Hermes <= 0.21.0: no record_delivery kwarg
     "await self._deliver_attachments(event, extracted, _final_thread_metadata, anything_sent=delivery_attempted or _tts_caption_delivered)",
+    # v1.0.3 also counts a voice-only consult as an attempted delivery.
+    "await self._deliver_attachments(event, extracted, _final_thread_metadata, anything_sent=delivery_attempted or _tts_caption_delivered or voice_only, record_delivery=_record_delivery)",
 )
 
 

@@ -75,6 +75,12 @@ from .admission_topology_0226 import (
     OPTIONAL_MODULES_0102 as _V0102_OPTIONAL_MODULES,
     SOURCE_HASHES_0102 as _V0102_SOURCE_HASHES,
     SYNC_DECORATED_0102 as _V0102_SYNC_DECORATED,
+    CORE_HASHES_0103 as _V0103_CORE_HASHES,
+    DECORATED_0103 as _V0103_DECORATED,
+    FUNCTIONS_0103 as _V0103_FUNCTIONS,
+    OPTIONAL_MODULES_0103 as _V0103_OPTIONAL_MODULES,
+    SOURCE_HASHES_0103 as _V0103_SOURCE_HASHES,
+    SYNC_DECORATED_0103 as _V0103_SYNC_DECORATED,
 )
 
 # Public provenance names for pinned-source contract tests.
@@ -147,6 +153,9 @@ SOURCE_COHORTS += (_V0100_CORE_HASHES,)
 # v1.0.2 (750c82d8c6ea) keeps the v1.0.0 topology; 22 of the 47 closure
 # files drifted, 25 unchanged.
 SOURCE_COHORTS += (_V0102_CORE_HASHES,)
+# v1.0.3 (0d1146454c) keeps the v1.0.2 admission and persistence topology;
+# 18 of the 47 closure files drifted, 29 unchanged.
+SOURCE_COHORTS += (_V0103_CORE_HASHES,)
 
 Finish = Callable[[Any, bool], Awaitable[None]]
 
@@ -373,6 +382,15 @@ def _verified() -> tuple[ModuleType, ModuleType] | None:
             functions=_V0102_FUNCTIONS,
             decorated=_V0102_DECORATED,
             optional_modules=_V0102_OPTIONAL_MODULES,
+        ):
+            return None
+    elif _V0103_CORE_HASHES in cohorts:
+        from .admission_topology_0226 import verified
+        if root is None or not verified(
+            root, modules[0], modules[1], _V0103_SOURCE_HASHES,
+            functions=_V0103_FUNCTIONS,
+            decorated=_V0103_DECORATED,
+            optional_modules=_V0103_OPTIONAL_MODULES,
         ):
             return None
     return modules[0], modules[1]

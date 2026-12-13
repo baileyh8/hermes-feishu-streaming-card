@@ -34,6 +34,7 @@ from .completion_contracts import (
 from .base_contracts import (
     DELEGATED_BASE_CAPTURE,
     delegated_base_capture_location,
+    delegated_base_ledger_return_location,
     find_base_patch_locations,
     _has_decomposed_base,
     _has_split_exact_base,
@@ -394,6 +395,25 @@ def apply_base_patch(
     )
     final_hook = final_renderer(final_indent, newline)
 
+    # v1.0.3 delegates the bracket to base_delivery_ledger.send_ledgered_final.
+    # The hook has to sit inside that callback, so replace the single verified
+    # delegation with the same bracket rendered back at this seam.
+    delegated = delegated_base_ledger_return_location(tree, lines)
+    if delegated is not None:
+        start, end, indent = delegated
+        block = _render_delegated_base_final_block(
+            indent, newline, hook=final_renderer(_child_indent(indent), newline),
+        )
+        # Insert the earlier anchor first, then shift the delegation when the
+        # no-text hook actually precedes it, so both splices keep their
+        # original line numbers.
+        lines.insert(no_text_index, "".join(no_text_hook))
+        shift = len(no_text_hook) if start >= no_text_index else 0
+        lines[start + shift:end + shift] = block
+        return admission_extraction.apply(
+            stop_cancellation.apply("".join(lines), peer_sources=peer_sources)
+        )
+
     # Insert bottom-up so the earlier location is not shifted by the later
     # block. Both anchors are guaranteed to belong to the same exact pipeline.
     insertions = [(final_index, final_hook), (no_text_index, no_text_hook)]
@@ -403,6 +423,33 @@ def apply_base_patch(
     for index, hook in sorted(insertions, reverse=True):
         lines[index:index] = hook
     return admission_extraction.apply(stop_cancellation.apply("".join(lines), peer_sources=peer_sources))
+
+
+def _restore_delegated_base_seam(content: str) -> str:
+    """Fold the inlined v1.0.3 bracket back into Hermes' single delegation.
+
+    Only the exact rendered block is accepted; a hand-edited closure keeps its
+    own bytes and fails the caller's reversibility check.
+    """
+    tree = _parse_exact_base_content(content)
+    lines = content.splitlines(keepends=True)
+    marker = f"{_DELEGATED_BASE_SEAM_CALLBACK}"
+    for index, line in enumerate(lines):
+        if _strip_line_ending(line).strip() != marker:
+            continue
+        indent = _leading_whitespace(_strip_line_ending(line))
+        newline = _line_ending(line) or _detect_newline(content)
+        start = index - 1
+        if start < 0:
+            raise ValueError("corrupt delegated base seam")
+        rendered = _render_delegated_base_final_block(indent, newline, hook=[])
+        if lines[start:start + len(rendered)] != rendered:
+            raise ValueError("corrupt delegated base seam")
+        lines[start:start + len(rendered)] = _render_delegated_base_return(indent, newline)
+        restored = "".join(lines)
+        _parse_exact_base_content(restored)
+        return restored
+    return content
 
 
 def remove_base_patch(content: str, *, peer_sources: Mapping[str, str] | None = None) -> str:
@@ -421,7 +468,7 @@ def remove_base_patch(content: str, *, peer_sources: Mapping[str, str] | None = 
         final_location=final_location,
         capture_location=delegated_base_capture_location(tree, lines),
     )
-    return _remove_exact_base_blocks(content, owned)
+    return _restore_delegated_base_seam(_remove_exact_base_blocks(content, owned))
 
 
 def remove_base_patch_lenient(content: str, *, peer_sources: Mapping[str, str] | None = None) -> str:
@@ -430,7 +477,7 @@ def remove_base_patch_lenient(content: str, *, peer_sources: Mapping[str, str] |
     owned = _find_owned_exact_base_blocks(content, strict=False)
     if owned is None:
         return content
-    return _remove_exact_base_blocks(content, owned)
+    return _restore_delegated_base_seam(_remove_exact_base_blocks(content, owned))
 
 
 def _apply_start_patch(content: str, *, strategy: str) -> str:
@@ -4970,6 +5017,65 @@ def _render_decomposed_split_base_final_hook_block(indent, newline):
             "prepare_decomposed_base_final_delivery as",
         )
         for line in _render_split_base_final_delivery_hook_block(indent, newline)
+    ]
+
+
+DELEGATED_BASE_SEAM_CAPTURE = "nonlocal text_content, reply_to"
+DELEGATED_BASE_SEAM_IMPORT = (
+    "from gateway.platforms.base_delivery_ledger import ledger_bracket"
+)
+# v1.0.3 moved the callback Hermes' final reply is sent from into
+# base_delivery_ledger.send_ledgered_final. The hook must run after the
+# obligation is recorded and before the real send, so the verified delegation
+# is rendered back into this exact bracket with the hook at the same seam.
+_DELEGATED_BASE_SEAM_CALLBACK = "async def _send(delivery_adapter, obligation_id, metadata):"
+
+
+def _seam_continuation(indent: str, prefix: str) -> str:
+    return indent + " " * len(prefix)
+
+
+def _render_delegated_base_final_block(
+    indent: str, newline: str, *, hook: list[str] | None = None,
+) -> list[str]:
+    inner = _child_indent(indent)
+    deeper = _child_indent(inner)
+    if hook is None:
+        hook = _render_decomposed_split_base_final_hook_block(inner, newline)
+    return [
+        f"{indent}{DELEGATED_BASE_SEAM_IMPORT}{newline}",
+        f"{indent}{_DELEGATED_BASE_SEAM_CALLBACK}{newline}",
+        f"{inner}{DELEGATED_BASE_SEAM_CAPTURE}{newline}",
+        (
+            f'{inner}logger.info("[%s] Sending response (%d chars) to %s", '
+            f"delivery_adapter.name,{newline}"
+        ),
+        f"{_seam_continuation(inner, 'logger.info(')}len(text_content), "
+        f"event.source.chat_id){newline}",
+        f"{inner}if obligation_id is not None:{newline}",
+        f"{deeper}await self._release_turn_marker(event){newline}",
+        *hook,
+        f"{inner}result = await delivery_adapter._send_with_retry({newline}",
+        f"{deeper}chat_id=event.source.chat_id, content=text_content, "
+        f"reply_to=reply_to, metadata=metadata){newline}",
+        f"{inner}stop_reply_clock(delivery_adapter, event.source.chat_id, result){newline}",
+        f"{inner}return result{newline}",
+        (
+            f"{indent}return await ledger_bracket(self, event, session_key, "
+            f"text_content, _send, metadata=metadata,{newline}"
+        ),
+        f"{_seam_continuation(indent, 'return await ledger_bracket(')}"
+        f"is_ephemeral_response=is_ephemeral_response){newline}",
+    ]
+
+
+def _render_delegated_base_return(indent: str, newline: str) -> list[str]:
+    """Restore v1.0.3's exact two-line delegation byte for byte."""
+    return [
+        f"{indent}return await send_ledgered_final(self, event, session_key, "
+        f"text_content, metadata,{newline}",
+        f"{_seam_continuation(indent, 'return await send_ledgered_final(')}"
+        f"reply_to=reply_to, is_ephemeral_response=is_ephemeral_response){newline}",
     ]
 
 

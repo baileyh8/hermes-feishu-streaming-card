@@ -521,12 +521,21 @@ def _find_split_decomposed_base_patch_locations(
         )
     )
     delegated_ledger = _is_delegated_ledger_bracket(ledger)
+    delegated_clean = None
+    ledger_generation = ""
     if delegated_ledger:
-        _validate_delegated_ledger_contract(
+        ledger_generation = _validate_delegated_ledger_contract(
             tree, ledger, record, finish, owned_ledger_blocks, peer_sources,
         )
     else:
-        _validate_split_ledger_bracket(ledger, owned_ledger_blocks)
+        delegated_clean = _delegated_ledger_return(ledger)
+        if delegated_clean is not None:
+            ledger_generation = _validate_delegated_ledger_contract(
+                tree, ledger, record, finish, owned_ledger_blocks, peer_sources,
+                clean=True,
+            )
+        else:
+            _validate_split_ledger_bracket(ledger, owned_ledger_blocks)
     signatures = (
         (process, ("self", "event", "session_key"), ()),
         (
@@ -548,7 +557,9 @@ def _find_split_decomposed_base_patch_locations(
         (
             record,
             ("self", "event", "session_key", "text_content", "delivery_adapter",
-             "is_ephemeral_response"),
+             "is_ephemeral_response")
+            + (("routing_metadata",)
+               if ledger_generation == _DELEGATED_LEDGER_PEER_0103 else ()),
             (),
         ),
         (
@@ -590,10 +601,18 @@ def _find_split_decomposed_base_patch_locations(
         "_final_thread_metadata = _mark_notify_metadata(_thread_metadata)",
     )
     tts_default = exact(process, "_tts_caption_delivered = False")
+    # v1.0.3 gates a voice-only consult out of the text send; the hook must
+    # still run before the same single delegation.
     guard = _unique_exact_base_node(
         ast.walk(process),
         lambda node: isinstance(node, ast.If)
-        and _same_expression(node.test, "text_content and not _tts_caption_delivered"),
+        and (
+            _same_expression(node.test, "text_content and not _tts_caption_delivered")
+            or _same_expression(
+                node.test,
+                "text_content and not _tts_caption_delivered and not voice_only",
+            )
+        ),
     )
     delegated = exact(
         guard,
@@ -623,7 +642,7 @@ def _find_split_decomposed_base_patch_locations(
     fl = _unique_exact_base_node(ast.walk(extract), _is_exact_local_filter_assignment)
     recovered = exact(extract, "_recovered = _strip_media_directives(response).strip()")
     restored = exact(extract, "text_content = _recovered")
-    if delegated_ledger:
+    if delegated_ledger or ledger_generation == _DELEGATED_LEDGER_PEER_0103:
         _require_exact_import(
             tree,
             "gateway.runtime_footer",
@@ -664,7 +683,7 @@ def _find_split_decomposed_base_patch_locations(
     delivered = exact(send, "record_delivery(result)")
     if delegated_call.lineno >= delivered.lineno:
         raise ValueError(error)
-    if not delegated_ledger:
+    if not delegated_ledger and delegated_clean is None:
         record_source = exact(record, "source = event.source")
         ledger_id = exact(
             record, "_ledger_id = getattr(event, \"ledger_message_id\", None)"
@@ -696,6 +715,10 @@ def _find_split_decomposed_base_patch_locations(
 
     if delegated_ledger:
         final_send = _delegated_final_send_assignment(ledger)
+    elif delegated_clean is not None:
+        # The un-rendered v1.0.3 seam: the delegation itself is the final
+        # location, and the patcher replaces it with the inlined bracket.
+        final_send = delegated_clean
     else:
         ledger_nodes = list(ast.walk(method("send_final_ledgered")))
         ledger_record = _unique_exact_base_node(ledger_nodes, _is_split_record_obligation_call)
@@ -712,22 +735,62 @@ def _find_split_decomposed_base_patch_locations(
 
 
 _DELEGATED_LEDGER_PEER = "gateway/platforms/base_delivery_ledger.py"
-_VERIFIED_DELIVERY_LEDGER_SHA256 = (
-    "8c8aefe86a6ec3bc05f77136f26bfb2b3d6f82cf7d533777e9ea5da26e6bdee0"
-)
+# Whole-file digests of the extracted ledger peer this project may bracket.
+# v1.0.2 kept the `_send` closure in base.py; v1.0.3 moved it into
+# send_ledgered_final and resolves transport metadata before recording, so only
+# these two exact bodies are peers.
+_VERIFIED_DELIVERY_LEDGER_SHA256 = {
+    "8c8aefe86a6ec3bc05f77136f26bfb2b3d6f82cf7d533777e9ea5da26e6bdee0": "0102",
+    "05d17c27cd3deb6f945326e77cca9d99e18a93f80cec7e725b2d42168dceb1c5": "0103",
+}
+_DELEGATED_LEDGER_PEER_0102 = "0102"
+_DELEGATED_LEDGER_PEER_0103 = "0103"
+
+# v1.0.3 renders the delegated seam itself: the closure and its bracketing
+# return are inlined, so the capture and the ledger_bracket import are ordinary
+# declarations of send_final_ledgered rather than an owned marker block.
+_LEDGER_SEAM_CAPTURE = ("text_content", "reply_to")
+_LEDGER_SEAM_IMPORT = ("gateway.platforms.base_delivery_ledger", ("ledger_bracket",))
+
+
+def _is_ledger_seam_declaration(node: ast.AST) -> bool:
+    if isinstance(node, ast.Nonlocal):
+        return tuple(node.names) == _LEDGER_SEAM_CAPTURE
+    return (
+        isinstance(node, ast.ImportFrom)
+        and node.level == 0
+        and node.module == _LEDGER_SEAM_IMPORT[0]
+        and [alias.name for alias in node.names if alias.asname is None]
+        == list(_LEDGER_SEAM_IMPORT[1])
+    )
+
+
+def _delegated_ledger_parts(
+    ledger: ast.AsyncFunctionDef,
+) -> tuple[ast.AsyncFunctionDef, ast.AST, int] | None:
+    """Return (callback, return, seam declarations) of a verified bracket."""
+    statements = _executable_statements(ledger)
+    declared = 0
+    while declared < len(statements) and declared < 2 and _is_ledger_seam_declaration(
+        statements[declared]
+    ):
+        declared += 1
+    nested = statements[declared:]
+    if len(nested) != 2:
+        return None
+    callback, ret = nested
+    if not (
+        isinstance(callback, ast.AsyncFunctionDef)
+        and callback.name == "_send"
+        and _is_exact_ledger_bracket_return(ret)
+    ):
+        return None
+    return callback, ret, declared
 
 
 def _is_delegated_ledger_bracket(ledger: ast.AsyncFunctionDef) -> bool:
     """True only when send_final_ledgered returns the extracted ledger_bracket call."""
-    statements = _executable_statements(ledger)
-    if len(statements) != 2:
-        return False
-    nested, ret = statements
-    return (
-        isinstance(nested, ast.AsyncFunctionDef)
-        and nested.name == "_send"
-        and _is_exact_ledger_bracket_return(ret)
-    )
+    return _delegated_ledger_parts(ledger) is not None
 
 
 DELEGATED_BASE_CAPTURE = "nonlocal text_content, reply_to, metadata"
@@ -736,23 +799,28 @@ DELEGATED_BASE_CAPTURE = "nonlocal text_content, reply_to, metadata"
 def delegated_base_capture_location(
     tree: ast.Module, lines: list[str]
 ) -> tuple[int, str] | None:
-    """Locate the first original statement of the verified ledger callback."""
+    """Locate the first original statement of the verified ledger callback.
+
+    v1.0.3's rendered seam already declares its own capture next to the
+    inlined closure, so it needs no separate marker block.
+    """
     for cls in tree.body:
         if isinstance(cls, ast.ClassDef) and cls.name == "BasePlatformAdapter":
             for method in cls.body:
-                if (
+                if not (
                     isinstance(method, ast.AsyncFunctionDef)
                     and method.name == "send_final_ledgered"
-                    and _is_delegated_ledger_bracket(method)
                 ):
-                    callback = _executable_statements(method)[0]
-                    assert isinstance(callback, ast.AsyncFunctionDef)
-                    statements = callback.body
-                    expected = ast.dump(ast.parse(DELEGATED_BASE_CAPTURE).body[0])
-                    if ast.dump(statements[0]) == expected:
-                        statements = statements[1:]
-                    index = statements[0].lineno - 1
-                    return index, _line_indent(lines, index)
+                    continue
+                parts = _delegated_ledger_parts(method)
+                if parts is None or parts[2]:
+                    continue
+                statements = parts[0].body
+                expected = ast.dump(ast.parse(DELEGATED_BASE_CAPTURE).body[0])
+                if ast.dump(statements[0]) == expected:
+                    statements = statements[1:]
+                index = statements[0].lineno - 1
+                return index, _line_indent(lines, index)
     return None
 
 
@@ -769,11 +837,58 @@ def _executable_statements(func: ast.AST) -> list[ast.AST]:
 
 
 def _is_exact_ledger_bracket_return(node: ast.AST) -> bool:
-    expected = ast.parse(
-        "return await ledger_bracket(self, event, session_key, text_content, _send, "
-        "is_ephemeral_response=is_ephemeral_response)"
-    ).body[0]
-    return ast.dump(node) == ast.dump(expected)
+    """Accept the two verified bracket returns (v1.0.2 and the v1.0.3 seam)."""
+    return any(
+        ast.dump(node) == ast.dump(ast.parse(source).body[0])
+        for source in (
+            "return await ledger_bracket(self, event, session_key, text_content, _send, "
+            "is_ephemeral_response=is_ephemeral_response)",
+            "return await ledger_bracket(self, event, session_key, text_content, _send, "
+            "metadata=metadata, is_ephemeral_response=is_ephemeral_response)",
+        )
+    )
+
+
+_DELEGATED_LEDGER_RETURN = (
+    "return await send_ledgered_final(self, event, session_key, text_content, metadata, "
+    "reply_to=reply_to, is_ephemeral_response=is_ephemeral_response)"
+)
+
+
+def _delegated_ledger_return(ledger: ast.AsyncFunctionDef) -> ast.Return | None:
+    """The un-rendered v1.0.3 seam: a single delegating return statement."""
+    statements = _executable_statements(ledger)
+    if len(statements) != 1 or not isinstance(statements[0], ast.Return):
+        return None
+    expected = ast.parse(_DELEGATED_LEDGER_RETURN).body[0]
+    if ast.dump(statements[0]) != ast.dump(expected):
+        return None
+    return statements[0]
+
+
+def delegated_base_ledger_return_location(
+    tree: ast.Module, lines: list[str]
+) -> tuple[int, int, str] | None:
+    """Locate the exact clean v1.0.3 delegation as (start, end, indent).
+
+    ``end`` is exclusive, so ``lines[start:end]`` is the physical statement
+    the patcher replaces with the inlined bracket.
+    """
+    for cls in tree.body:
+        if not (isinstance(cls, ast.ClassDef) and cls.name == "BasePlatformAdapter"):
+            continue
+        for method in cls.body:
+            if not (
+                isinstance(method, ast.AsyncFunctionDef)
+                and method.name == "send_final_ledgered"
+            ):
+                continue
+            statement = _delegated_ledger_return(method)
+            if statement is None or statement.end_lineno is None:
+                continue
+            start = statement.lineno - 1
+            return start, statement.end_lineno, _line_indent(lines, start)
+    return None
 
 
 def _require_exact_import(tree: ast.Module, module: str, names: tuple[str, ...], error: str) -> None:
@@ -791,10 +906,10 @@ def _require_exact_import(tree: ast.Module, module: str, names: tuple[str, ...],
 
 def _delegated_final_send_assignment(ledger: ast.AsyncFunctionDef) -> ast.stmt:
     error = "could not find safe BasePlatformAdapter contract"
-    statements = _executable_statements(ledger)
-    if len(statements) != 2 or not isinstance(statements[0], ast.AsyncFunctionDef):
+    parts = _delegated_ledger_parts(ledger)
+    if parts is None:
         raise ValueError(error)
-    node = _unique_exact_base_node(statements[0].body, _is_split_final_send_assignment)
+    node = _unique_exact_base_node(parts[0].body, _is_split_final_send_assignment)
     if not isinstance(node, ast.stmt):
         raise ValueError(error)
     return node
@@ -807,28 +922,38 @@ def _validate_delegated_ledger_contract(
     finish: ast.AsyncFunctionDef,
     owned_ledger_blocks: tuple[str, ...],
     peer_sources: Mapping[str, str] | None,
-) -> None:
-    """Accept only the verified v0.23.2 ledger_bracket extraction.
+    *,
+    clean: bool = False,
+) -> str:
+    """Accept only the verified extracted ledger_bracket contract.
 
     The adapter methods remain the subclass opt-out seam: they must forward the
     same session_key, event, text and delivery_adapter to the extracted
     helpers. The peer module must record before send and finalize from the
-    result. Missing or drifted peers fail closed.
+    result. Missing or drifted peers fail closed. ``clean`` accepts the
+    un-rendered v1.0.3 seam, whose only statement is the delegation.
     """
     error = "could not find safe BasePlatformAdapter contract"
-    _require_exact_import(
-        tree,
-        "gateway.platforms.base_delivery_ledger",
-        ("finalize_final_obligation", "ledger_attempted", "ledger_bracket",
-         "record_final_obligation"),
-        error,
-    )
     if not peer_sources or _DELEGATED_LEDGER_PEER not in peer_sources:
         raise ValueError(error)
     peer = peer_sources[_DELEGATED_LEDGER_PEER]
     from hashlib import sha256
-    if sha256(peer.encode("utf-8")).hexdigest() != _VERIFIED_DELIVERY_LEDGER_SHA256:
+    generation = _VERIFIED_DELIVERY_LEDGER_SHA256.get(
+        sha256(peer.encode("utf-8")).hexdigest()
+    )
+    if generation is None:
         raise ValueError(error)
+    names = ["finalize_final_obligation", "ledger_attempted", "record_final_obligation"]
+    seam = _delegated_ledger_parts(ledger)
+    # v1.0.3's rendered seam imports ledger_bracket next to the inlined
+    # closure; every other accepted shape keeps the module-level import.
+    if generation == _DELEGATED_LEDGER_PEER_0102 or (
+        not clean and not (seam and seam[2])
+    ):
+        names.append("ledger_bracket")
+    _require_exact_import(
+        tree, "gateway.platforms.base_delivery_ledger", tuple(names), error,
+    )
     try:
         peer_tree = ast.parse(peer)
     except SyntaxError as exc:
@@ -843,18 +968,24 @@ def _validate_delegated_ledger_contract(
     }
     if set(helpers) != {"ledger_bracket", "record_final_obligation", "finalize_final_obligation"}:
         raise ValueError(error)
-    _validate_verified_ledger_bracket(helpers["ledger_bracket"])
-    _validate_verified_record_final_obligation(helpers["record_final_obligation"])
+    _validate_verified_ledger_bracket(helpers["ledger_bracket"], generation)
+    _validate_verified_record_final_obligation(
+        helpers["record_final_obligation"], generation,
+    )
     _validate_verified_finalize_final_obligation(helpers["finalize_final_obligation"])
-    _validate_delegated_send_callback(ledger, owned_ledger_blocks)
+    if not clean:
+        _validate_delegated_send_callback(ledger, owned_ledger_blocks)
     _validate_exact_forward(
         record,
-        "return await record_final_obligation(self, event, session_key, text_content, delivery_adapter, is_ephemeral_response)",
+        "return await record_final_obligation(self, event, session_key, text_content, "
+        "delivery_adapter, is_ephemeral_response"
+        + (", routing_metadata)" if generation == _DELEGATED_LEDGER_PEER_0103 else ")"),
     )
     _validate_exact_forward(
         finish,
         "await finalize_final_obligation(self, obligation_id, result, event, delivery_adapter)",
     )
+    return generation
 
 
 def _validate_exact_forward(func: ast.AsyncFunctionDef, source: str) -> None:
@@ -869,15 +1000,20 @@ def _validate_delegated_send_callback(
     ledger: ast.AsyncFunctionDef, owned_ledger_blocks: tuple[str, ...],
 ) -> None:
     error = "could not find safe BasePlatformAdapter contract"
-    statements = _executable_statements(ledger)
-    if len(statements) != 2 or not _is_exact_ledger_bracket_return(statements[1]):
+    parts = _delegated_ledger_parts(ledger)
+    if parts is None:
         raise ValueError(error)
-    callback = statements[0]
-    if not isinstance(callback, ast.AsyncFunctionDef) or callback.name != "_send":
-        raise ValueError(error)
+    callback = parts[0]
     args = callback.args
+    # v1.0.3's bracket passes the resolved transport metadata to the callback;
+    # an extra argument is only allowed on the v1.0.3 peer, whose own body
+    # calls send(delivery_adapter, obligation_id, send_metadata).
+    positional = [arg.arg for arg in (*args.posonlyargs, *args.args)]
     if (
-        tuple(arg.arg for arg in (*args.posonlyargs, *args.args)) != ("delivery_adapter", "obligation_id")
+        positional not in (
+            ["delivery_adapter", "obligation_id"],
+            ["delivery_adapter", "obligation_id", "metadata"],
+        )
         or args.kwonlyargs
         or args.vararg is not None
         or args.kwarg is not None
@@ -891,8 +1027,17 @@ def _validate_delegated_send_callback(
     ).body[0]
     log_ok = False
     release_seen = False
+    capture_seen = False
     body: list[ast.AST] = []
     for node in callback.body:
+        if (
+            not capture_seen
+            and len(body) == 0
+            and isinstance(node, ast.Nonlocal)
+            and tuple(node.names) == _LEDGER_SEAM_CAPTURE
+        ):
+            capture_seen = True
+            continue
         if (
             not log_ok
             and isinstance(node, ast.Expr)
@@ -922,24 +1067,48 @@ def _validate_delegated_send_callback(
         raise ValueError(error)
 
 
-def _validate_verified_ledger_bracket(func: ast.AsyncFunctionDef) -> None:
+def _validate_verified_ledger_bracket(
+    func: ast.AsyncFunctionDef, generation: str = "0102",
+) -> None:
     error = "could not find safe BasePlatformAdapter contract"
     args = func.args
+    keyword_only = (
+        ("metadata", "is_ephemeral_response")
+        if generation == _DELEGATED_LEDGER_PEER_0103
+        else ("is_ephemeral_response",)
+    )
     if (
         tuple(arg.arg for arg in (*args.posonlyargs, *args.args))
         != ("adapter", "event", "session_key", "text_content", "send")
-        or tuple(arg.arg for arg in args.kwonlyargs) != ("is_ephemeral_response",)
+        or tuple(arg.arg for arg in args.kwonlyargs) != keyword_only
         or args.vararg is not None
         or args.kwarg is not None
     ):
         raise ValueError(error)
     expected = [
         ast.parse("delivery_adapter = adapter._final_delivery_adapter(event.source)").body[0],
-        ast.parse(
-            "obligation_id = await adapter._record_delivery_obligation("
-            "event, session_key, text_content, delivery_adapter, is_ephemeral_response)"
-        ).body[0],
-        ast.parse("result = await send(delivery_adapter, obligation_id)").body[0],
+    ]
+    if generation == _DELEGATED_LEDGER_PEER_0103:
+        expected += [
+            ast.parse(
+                "send_metadata = delivery_adapter._final_delivery_metadata(event.source, metadata or {})"
+            ).body[0],
+            ast.parse(
+                "obligation_id = await adapter._record_delivery_obligation("
+                "event, session_key, text_content, delivery_adapter, is_ephemeral_response, "
+                "routing_metadata=send_metadata)"
+            ).body[0],
+            ast.parse("result = await send(delivery_adapter, obligation_id, send_metadata)").body[0],
+        ]
+    else:
+        expected += [
+            ast.parse(
+                "obligation_id = await adapter._record_delivery_obligation("
+                "event, session_key, text_content, delivery_adapter, is_ephemeral_response)"
+            ).body[0],
+            ast.parse("result = await send(delivery_adapter, obligation_id)").body[0],
+        ]
+    expected += [
         ast.parse(
             "if obligation_id is not None:\n"
             "    await adapter._finalize_delivery_obligation(obligation_id, result, event, delivery_adapter)"
@@ -951,12 +1120,25 @@ def _validate_verified_ledger_bracket(func: ast.AsyncFunctionDef) -> None:
         raise ValueError(error)
 
 
-def _validate_verified_record_final_obligation(func: ast.AsyncFunctionDef) -> None:
+def _validate_verified_record_final_obligation(
+    func: ast.AsyncFunctionDef, generation: str = "0102",
+) -> None:
     error = "could not find safe BasePlatformAdapter contract"
     args = func.args
-    if (
-        tuple(arg.arg for arg in (*args.posonlyargs, *args.args))
-        != ("adapter", "event", "session_key", "text_content", "delivery_adapter", "is_ephemeral_response")
+    positional = ("adapter", "event", "session_key", "text_content", "delivery_adapter",
+                  "is_ephemeral_response")
+    if generation == _DELEGATED_LEDGER_PEER_0103:
+        # v1.0.3 threads the resolved routing metadata through the recorder.
+        if (
+            tuple(arg.arg for arg in (*args.posonlyargs, *args.args))
+            != (*positional, "routing_metadata")
+            or tuple(arg.arg for arg in args.kwonlyargs)
+            or args.vararg is not None
+            or args.kwarg is not None
+        ):
+            raise ValueError(error)
+    elif (
+        tuple(arg.arg for arg in (*args.posonlyargs, *args.args)) != positional
         or args.kwonlyargs
         or args.vararg is not None
         or args.kwarg is not None
@@ -972,11 +1154,15 @@ def _validate_verified_record_final_obligation(func: ast.AsyncFunctionDef) -> No
             raise ValueError(error)
         return node
 
-    skip = exact(
-        func,
-        "if is_ephemeral_response or str(event.text or \"\").lstrip().startswith("
-        "(\"/\", adapter.typed_command_prefix or \"!\")):\n    return None",
+    skip_source = (
+        "if is_ephemeral_response or reply_is_private(adapter, event) "
+        "or str(event.text or \"\").lstrip().startswith("
+        "(\"/\", adapter.typed_command_prefix or \"!\")):\n    return None"
+        if generation == _DELEGATED_LEDGER_PEER_0103
+        else "if is_ephemeral_response or str(event.text or \"\").lstrip().startswith("
+        "(\"/\", adapter.typed_command_prefix or \"!\")):\n    return None"
     )
+    skip = exact(func, skip_source)
     source = exact(func, "source = event.source")
     ledger_id = exact(func, "_ledger_id = getattr(event, \"ledger_message_id\", None)")
     ledger_fallback = exact(
@@ -989,21 +1175,24 @@ def _validate_verified_record_final_obligation(func: ast.AsyncFunctionDef) -> No
         "await asyncio.to_thread(record_obligation, obligation_id=obligation_id, session_key=session_key, "
         "platform=str(getattr(source.platform, \"value\", source.platform)), chat_id=source.chat_id, "
         "thread_id=getattr(source, \"thread_id\", None), content=text_content, "
-        "adapter_profile=getattr(delivery_adapter, \"_owner_profile\", None))",
+        "adapter_profile=getattr(delivery_adapter, \"_owner_profile\", None)"
+        + (", routing_metadata=routing_metadata)" if generation == _DELEGATED_LEDGER_PEER_0103 else ")"),
     )
     attempting = exact(func, "await asyncio.to_thread(mark_attempting, obligation_id)")
     returned = exact(func, "return obligation_id")
     ordered = [skip, source, ledger_id, ledger_fallback, computed, recorded, attempting, returned]
+    if generation == _DELEGATED_LEDGER_PEER_0103:
+        ledger_enabled = exact(
+            func, "if not await asyncio.to_thread(ledger_enabled):\n    return None"
+        )
+        ordered.insert(1, ledger_enabled)
     if any(a.lineno >= b.lineno for a, b in zip(ordered, ordered[1:])):
         raise ValueError(error)
+    members = tuple(ordered[1:])
     tries = [
         node
         for node in func.body
-        if isinstance(node, ast.Try)
-        and all(
-            item in node.body
-            for item in (source, ledger_id, ledger_fallback, computed, recorded, attempting, returned)
-        )
+        if isinstance(node, ast.Try) and all(item in node.body for item in members)
     ]
     if len(tries) != 1:
         raise ValueError(error)
