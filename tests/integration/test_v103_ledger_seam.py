@@ -27,6 +27,31 @@ def _pinned_root() -> Path:
     return root
 
 
+@pytest.fixture(autouse=True)
+def _isolate_pinned_imports():
+    """Load real Hermes from the pinned root without reusing pytest's namespaces."""
+    saved_path = sys.path[:]
+    names, saved_modules = set(), {}
+    try:
+        root = _pinned_root()
+        pinned = str(root)
+        names = {entry.name for entry in root.iterdir()}
+        saved_modules = {
+            name: module for name, module in sys.modules.items()
+            if name.partition(".")[0] in names
+        }
+        for name in saved_modules:
+            del sys.modules[name]
+        sys.path[:] = [pinned, *(path for path in sys.path if path != pinned)]
+        yield
+    finally:
+        sys.path[:] = saved_path
+        for name in list(sys.modules):
+            if name.partition(".")[0] in names:
+                del sys.modules[name]
+        sys.modules.update(saved_modules)
+
+
 def _render():
     root = _pinned_root()
     patched = patcher.apply_base_patch(
