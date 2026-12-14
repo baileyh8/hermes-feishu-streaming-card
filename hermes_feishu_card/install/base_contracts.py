@@ -724,19 +724,23 @@ DELEGATED_BASE_CAPTURE = "nonlocal text_content, reply_to, metadata"
 
 
 def _send_ledgered_final_expected_return() -> ast.Return:
-    return ast.parse(
+    parsed = ast.parse(
         "return await send_ledgered_final(self, event, session_key, text_content, "
         "metadata, reply_to=reply_to, is_ephemeral_response=is_ephemeral_response)"
     ).body[0]
+    if not isinstance(parsed, ast.Return):
+        raise ValueError("could not find safe BasePlatformAdapter contract")
+    return parsed
 
 
 def _send_ledgered_final_delegation(ledger: ast.AsyncFunctionDef) -> ast.Return:
     statements = _executable_statements(ledger)
-    if not statements or ast.dump(statements[-1]) != ast.dump(
+    candidate = statements[-1] if statements else None
+    if not isinstance(candidate, ast.Return) or ast.dump(candidate) != ast.dump(
         _send_ledgered_final_expected_return()
     ):
         raise ValueError("could not find safe BasePlatformAdapter contract")
-    return statements[-1]
+    return candidate
 
 
 def _is_hfc_ledger_bracket_return(node: ast.AST) -> bool:

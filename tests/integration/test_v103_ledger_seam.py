@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import ast
 import asyncio
+import importlib
 import logging
 import os
 from pathlib import Path
@@ -127,14 +128,7 @@ def _identity_receipts(trace):
 
 @pytest.mark.parametrize("refused", [False, True])
 def test_rendered_send_callback_keeps_ledger_identity(monkeypatch, refused):
-    """The ledger row and the final send/finalisation must describe one payload.
-
-    ``prepare_exact_base_final_delivery`` is contractually identity-preserving:
-    it returns the same content, reply target and metadata, plus either the same
-    native adapter or a transparent ACK-only proxy.  The rendered hook therefore
-    keeps the pre-recorded ledger row, sends (or ACKs) exactly that payload and
-    finalises the same native transport; a transformed payload is never allowed.
-    """
+    """Ledger row, hook, send and finalisation describe one exact payload."""
     namespace, event, result, transport, adapter_cls, trace, captured = _render()
     expected_metadata = {"test": True, "routing": "current"}
     proxy = hook_runtime._ExactCardDeliveryAdapterProxy(transport)
@@ -194,15 +188,11 @@ def test_rendered_send_callback_keeps_ledger_identity(monkeypatch, refused):
 
 
 def _rendered_live_adapter(monkeypatch):
-    """Compile the four rendered v1.0.3 methods into a live adapter binding.
-
-    The hook must be discoverable from the actual rendered bodies, not from a
-    mock or a private marker: ``_process_message_background`` delegates to
-    ``_process_message_in_task``, ``_send_final_text`` delegates to the peer
-    ledger bracket, and each removal must make the Runtime refuse the seam.
-    """
+    """Compile rendered methods so the hook is found from real bodies."""
     namespace, *_rest = _render()
     root = _pinned_root()
+    # Load the real peer ledger before swapping in the fake Base binding.
+    importlib.import_module("gateway.platforms.base_delivery_ledger")
     patched = patcher.apply_base_patch(
         (root / "gateway/platforms/base.py").read_text(encoding="utf-8"),
         peer_sources=read_peer_contract_sources(root),
@@ -247,3 +237,22 @@ def test_rendered_v103_hook_is_live_and_rejects_missing_targets(monkeypatch):
         finally:
             setattr(live, attr, original)
     assert hook_runtime._exact_base_delivery_hook_available()
+
+
+def test_real_prepare_keeps_ledger_payload_without_stage():
+    """The real no-stage fallback hands the ledger's exact payload to the send."""
+    namespace, event, _result, transport, adapter_cls, trace, captured = _render()
+    asyncio.run(
+        namespace["_send_final_text"](
+            adapter_cls(), event, "session", "body", {"test": True}, False, 0,
+            lambda _result: trace.append("receipt"),
+        )
+    )
+    record = next(item for item in trace if isinstance(item, tuple) and item[0] == "record")
+    send = next(item for item in trace if isinstance(item, tuple) and item[0] == "send")
+    assert send == ("send", record[1], "anchor", record[3])
+    assert record[1] == "body"
+    assert captured["record"]["adapter"] is captured["finalize"]["adapter"] is transport
+    assert captured["record"]["routing_metadata"] == record[3] == {
+        "test": True, "routing": "current",
+    }

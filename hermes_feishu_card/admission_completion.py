@@ -133,8 +133,7 @@ SOURCE_COHORTS += (_V0235_CORE_HASHES,)
 # v0.23.6 keeps the v0.23.5 admission functions and Persistence owner while
 # updating the exact Gateway/Persistence source bytes and display carriers.
 SOURCE_COHORTS += (_V0236_CORE_HASHES,)
-# v1.0.3 keeps the same admission ownership and loaded bindings while
-# rebinding the exact Gateway/Persistence source bytes.
+# v1.0.3 keeps the same admission ownership and loaded bindings.
 SOURCE_COHORTS += (_V103_CORE_HASHES,)
 
 Finish = Callable[[Any, bool], Awaitable[None]]
@@ -172,9 +171,15 @@ def _compiled_code(code: CodeType, name: str, owner: str | None = None) -> CodeT
         code = next(
             v for v in code.co_consts if isinstance(v, CodeType) and v.co_name == owner
         )
-    return next(
+    found = [
         v for v in code.co_consts if isinstance(v, CodeType) and v.co_name == name
-    )
+    ]
+    if len(found) != 1:
+        # Drop typing-only overload stubs; two real bodies stay ambiguous.
+        found = [v for v in found if v.co_names or v.co_consts not in ((None,), ())]
+    if len(found) != 1:
+        raise StopIteration(name)
+    return found[0]
 
 
 def _original(function: Any) -> Any:

@@ -339,9 +339,7 @@ SOURCE_HASHES_0236 = {
 }
 CORE_HASHES_0236 = {name: SOURCE_HASHES_0236[name] for name in (
     "gateway.session_ingress", "gateway.session_authority")}
-# v1.0.3 keeps the v0.23.6 admission topology but rebinds every Gateway,
-# Persistence and terminal source byte so display state and producer replay
-# remain source-verified rather than version-guessed.
+# v1.0.3 keeps the v0.23.6 topology but rebinds every source byte.
 SOURCE_HASHES_103 = {
     "gateway.platforms.base": "a0c65f56317e8031e068db46d0420298b1e5787a184ac2042307e27feda3d826",
     "gateway.platforms.event": "12645b8461b5618bd84c6dbb86e4699289d2de41dae6a93d6a2e5cb49daca562",
@@ -508,7 +506,7 @@ EXPECTED_RENDERED_HASHES_103: dict[str, str] = {
     **EXPECTED_RENDERED_HASHES_0236,
     'cron/scheduler.py': '0ccfb49b7563785aadc3e1e66ddaa2e319feb3021cd03ab083069493aba19e9a',
     'cron/scheduler_delivery.py': 'c71fb97b16e317537877ed7f7ba96d2f9164c6a793c65d57ba470862aca6c833',
-    'gateway/platforms/base.py': '5b0014888c1210defb4efaf8a027e9beb9c8cff7c704e55f98f055e19b1f8048',
+    'gateway/platforms/base.py': 'efc0cde8e8ca628fc6c871906141075e7bd669529f2d4c0c6bf258187bbd27de',
     'gateway/run.py': '127109014ebf185ef99943ae10b363dcd179d99a84cde4f515ee040c94cd6e08',
     'gateway/run_busy.py': '376a7eddad4ba9b0039a27c9f4522cbb290f8a79a0b5f7949469c82997619be5',
     'gateway/run_inbound.py': '6fb0ebb2d9dbb13afbeb8d53c07a0b18eb678c0057f2614eb214946992702024',
@@ -965,6 +963,14 @@ def source_bytes_103(
     )
 
 
+def _is_overload_stub(node: ast.AST) -> bool:
+    for decorator in getattr(node, "decorator_list", ()):
+        target = decorator.func if isinstance(decorator, ast.Call) else decorator
+        if getattr(target, "id", None) == "overload" or getattr(target, "attr", None) == "overload":
+            return True
+    return False
+
+
 def _function_node(source: bytes | str, qualified: str) -> ast.FunctionDef | ast.AsyncFunctionDef | None:
     text = source.decode("utf-8") if isinstance(source, bytes) else source
     key = (sha256(text.encode("utf-8")).hexdigest(), qualified)
@@ -987,6 +993,9 @@ def _function_node(source: bytes | str, qualified: str) -> ast.FunctionDef | ast
         n for n in ast.walk(scopes[0])
         if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name == name
     ]
+    if len(nodes) != 1:
+        # ``@overload`` stubs precede the one concrete implementation.
+        nodes = [n for n in nodes if not _is_overload_stub(n)]
     node = nodes[0] if len(nodes) == 1 else None
     with _FUNCTION_NODE_CACHE_LOCK:
         _FUNCTION_NODE_CACHE[key] = node

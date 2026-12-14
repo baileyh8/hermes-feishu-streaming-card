@@ -308,11 +308,11 @@ def test_private_shadow_modes_cleanup_and_stderr_redaction(tmp_path, monkeypatch
         assert request["family"] in planner.FAMILIES
         assert request["sources"] == planner.FAMILIES[request["family"]]
         assert kwargs["env"] == planner.isolated_child_env(
-            shadow, install_root=root, temp_dir=shadow / "tmp"
+            shadow, temp_dir=shadow / "tmp"
         )
-        # The production boot-gated child is administrative: lazy plugin
-        # installation must stay disabled even though its HOME is a shadow.
-        assert kwargs["env"]["HERMES_DISABLE_LAZY_INSTALLS"] == "1"
+        # This older/unknown writer is not the verified v1.0.3 boot gate.
+        assert "HERMES_INSTALL_ROOT" not in kwargs["env"]
+        assert "HERMES_DISABLE_LAZY_INSTALLS" not in kwargs["env"]
         assert "SYNTHETIC-CONFIG-SECRET" not in repr(argv)
         return subprocess.CompletedProcess(argv, 73, stderr=b"SYNTHETIC-STDERR-SECRET")
 
@@ -355,7 +355,7 @@ def test_isolated_child_environment_is_bounded_and_windows_home_safe(tmp_path, m
     assert environment["HOME"] == environment["HERMES_HOME"] == str(home)
     assert environment["USERPROFILE"] == str(home)
     assert environment["HERMES_INSTALL_ROOT"] == str(root)
-    assert environment["HERMES_DISABLE_LAZY_INSTALLS"] == "1"
+    assert "HERMES_DISABLE_LAZY_INSTALLS" not in environment
     assert environment["TEMP"] == environment["TMP"] == str(home / "tmp")
     assert environment["SYSTEMROOT"] == environment["WINDIR"] == r"C:\Windows"
     assert environment["COMSPEC"] == r"C:\Windows\System32\cmd.exe"
@@ -370,12 +370,22 @@ def test_isolated_child_environment_disables_lazy_installs_only_for_admin_childr
 
     home = tmp_path / "home"
     root = tmp_path / "checkout"
+    legacy_root = tmp_path / "legacy"
     monkeypatch.delenv("HERMES_DISABLE_LAZY_INSTALLS", raising=False)
+    monkeypatch.setattr(
+        planner, "verify_family",
+        lambda candidate, family: None if candidate == root and family == "pm-103"
+        else (_ for _ in ()).throw(planner.ConfigBytesRefused("unknown")),
+    )
 
     admin = planner.isolated_child_env(home, install_root=root, include_path=True)
+    legacy = planner.isolated_child_env(
+        home, install_root=legacy_root, include_path=True
+    )
     ordinary = planner.isolated_child_env(home, include_path=True)
 
     assert admin["HERMES_DISABLE_LAZY_INSTALLS"] == "1"
+    assert "HERMES_DISABLE_LAZY_INSTALLS" not in legacy
     assert "HERMES_DISABLE_LAZY_INSTALLS" not in ordinary
     assert "HERMES_DISABLE_LAZY_INSTALLS" not in os.environ
 

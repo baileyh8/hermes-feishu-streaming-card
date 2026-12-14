@@ -1,9 +1,4 @@
-"""Exact v1.0.3 source hashes for the private writer and launcher.
-
-The official tag keeps the writer file set and config schema 58. Every
-whole-file digest is recomputed from the pinned v1.0.3 commit; the launch
-contract is re-verified before the official enable command runs.
-"""
+"""Exact v1.0.3 source hashes for the private writer and launcher."""
 from __future__ import annotations
 
 from ._writer_0236 import FAMILY_SOURCES as _FAMILY_0236

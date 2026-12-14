@@ -69,13 +69,19 @@ def isolated_child_env(
     install_root: Path | None = None,
     temp_dir: Path | None = None,
     include_path: bool = False,
+    disable_lazy_installs: bool | None = None,
 ) -> dict[str, str]:
     """Build a bounded child environment with the Windows home variables it needs."""
     environment = {"HOME": str(home), "HERMES_HOME": str(home)}
     if install_root is not None:
         environment["HERMES_INSTALL_ROOT"] = str(install_root)
-        # Official administrative children run the CLI boot path. Keep lazy
-        # default-plugin installation from mutating an unrelated selection.
+    # Only the verified v1.0.3 writer boot path suppresses lazy default-plugin
+    # installation.  Older pinned children keep their exact legacy environment.
+    if disable_lazy_installs is None:
+        disable_lazy_installs = (
+            install_root is not None and _is_verified_pm103_writer(install_root)
+        )
+    if disable_lazy_installs:
         environment["HERMES_DISABLE_LAZY_INSTALLS"] = "1"
     if os.name != "nt":
         return environment
@@ -504,6 +510,15 @@ def verify_family(root: Path, family: str) -> None:
         _digest(root / name) != digest for name, digest in FAMILIES[family].items()
     ):
         raise ConfigBytesRefused("official config writer contract is unknown")
+
+
+def _is_verified_pm103_writer(root: Path) -> bool:
+    """True only when root matches the pinned v1.0.3 writer identity."""
+    try:
+        verify_family(root, "pm-103")
+    except ConfigBytesRefused:
+        return False
+    return True
 
 
 def _launch_path(root: Path, relative: str) -> Path:
@@ -1254,7 +1269,10 @@ def _plan_enabled_bytes(
                 [str(python), "-I", "-X", "utf8", "-c", _CHILD, str(root), str(shadow)],
                 cwd=root,
                 env=isolated_child_env(
-                    shadow, install_root=root, temp_dir=child_temp
+                    shadow,
+                    install_root=root if family == "pm-103" else None,
+                    temp_dir=child_temp,
+                    disable_lazy_installs=(family == "pm-103"),
                 ),
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.PIPE,

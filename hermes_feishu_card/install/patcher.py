@@ -2937,15 +2937,11 @@ def _render_send_ledgered_final_hook_block(indent: str, newline: str):
             f"ledger_bracket as _hfc_ledger_bracket{newline}"
         ),
         f"{inner}async def _hfc_send(delivery_adapter, obligation_id, send_metadata):{newline}",
-        (
-            f"{deeper}_hfc_adapter, _hfc_text_content, _hfc_reply_to, "
-            f"_hfc_metadata = (delivery_adapter, text_content, reply_to, "
-            f"send_metadata){newline}"
-        ),
+        f"{deeper}_hfc_adapter = delivery_adapter{newline}",
         f"{deeper}try:{newline}",
         (
-            f"{deeper2}_hfc_adapter, _hfc_text_content, _hfc_reply_to, "
-            f"_hfc_metadata = await _hfc_prepare_exact_base_final_delivery({{{newline}"
+            f"{deeper2}_hfc_adapter = (await "
+            f"_hfc_prepare_exact_base_final_delivery({{{newline}"
         ),
         f"{deeper2}    'delivery_adapter': delivery_adapter,{newline}",
         f"{deeper2}    'content': text_content,{newline}",
@@ -2953,22 +2949,18 @@ def _render_send_ledgered_final_hook_block(indent: str, newline: str):
         f"{deeper2}    'reply_to': reply_to,{newline}",
         f"{deeper2}    'metadata': send_metadata,{newline}",
         f"{deeper2}    'source': event.source,{newline}",
-        f"{deeper2}}}){newline}",
+        f"{deeper2}}}))[0]{newline}",
         f"{deeper}except Exception:{newline}",
-        (
-            f"{deeper2}_hfc_adapter, _hfc_text_content, _hfc_reply_to, "
-            f"_hfc_metadata = (delivery_adapter, text_content, reply_to, "
-            f"send_metadata){newline}"
-        ),
+        f"{deeper2}_hfc_adapter = delivery_adapter{newline}",
         (
             f'{deeper}logger.info("[%s] Sending response (%d chars) to %s", '
-            f"_hfc_adapter.name, len(_hfc_text_content), event.source.chat_id){newline}"
+            f"_hfc_adapter.name, len(text_content), event.source.chat_id){newline}"
         ),
         f"{deeper}if obligation_id is not None:{newline}",
         f"{deeper2}await self._release_turn_marker(event){newline}",
         f"{deeper}result = await _hfc_adapter._send_with_retry({newline}",
-        f"{deeper2}chat_id=event.source.chat_id, content=_hfc_text_content,{newline}",
-        f"{deeper2}reply_to=_hfc_reply_to, metadata=_hfc_metadata){newline}",
+        f"{deeper2}chat_id=event.source.chat_id, content=text_content,{newline}",
+        f"{deeper2}reply_to=reply_to, metadata=send_metadata){newline}",
         f"{deeper}stop_reply_clock(_hfc_adapter, event.source.chat_id, result){newline}",
         f"{deeper}return result{newline}",
         f"{inner}_hfc_send_ledgered_ready = True{newline}",

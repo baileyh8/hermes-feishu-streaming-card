@@ -2671,8 +2671,7 @@ def _exact_base_delivery_hook_available() -> bool:
             and "prepare_decomposed_base_final_delivery" in ledger_names
             and "ledger_bracket" in ledger_names
         ):
-            # v1.0.3 hooks the adapter's own delegation into the peer-owned
-            # ledger_bracket; the send callback is the nested _hfc_send closure.
+            # v1.0.3 delegates to the peer ledger_bracket via nested _hfc_send.
             callback = next(
                 (code for code in getattr(ledger_code, "co_consts", ())
                  if isinstance(code, CodeType) and code.co_name == "_hfc_send"),
