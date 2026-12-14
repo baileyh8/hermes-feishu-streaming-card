@@ -36,6 +36,7 @@ from .admission_topology_0226 import (
     CORE_HASHES_0235 as _V0235_CORE_HASHES,
     CORE_HASHES_0236 as _V0236_CORE_HASHES,
     CORE_HASHES_103 as _V103_CORE_HASHES,
+    CORE_HASHES_104 as _V104_CORE_HASHES,
     DECORATED_0230 as _V0230_DECORATED,
     DECORATED_0231 as _V0231_DECORATED,
     DECORATED_0232 as _V0232_DECORATED,
@@ -44,6 +45,7 @@ from .admission_topology_0226 import (
     DECORATED_0235 as _V0235_DECORATED,
     DECORATED_0236 as _V0236_DECORATED,
     DECORATED_103 as _V103_DECORATED,
+    DECORATED_104 as _V104_DECORATED,
     FUNCTIONS_0230 as _V0230_FUNCTIONS,
     FUNCTIONS_0231 as _V0231_FUNCTIONS,
     FUNCTIONS_0232 as _V0232_FUNCTIONS,
@@ -52,6 +54,7 @@ from .admission_topology_0226 import (
     FUNCTIONS_0235 as _V0235_FUNCTIONS,
     FUNCTIONS_0236 as _V0236_FUNCTIONS,
     FUNCTIONS_103 as _V103_FUNCTIONS,
+    FUNCTIONS_104 as _V104_FUNCTIONS,
     OPTIONAL_MODULES_0230 as _V0230_OPTIONAL_MODULES,
     OPTIONAL_MODULES_0231 as _V0231_OPTIONAL_MODULES,
     OPTIONAL_MODULES_0232 as _V0232_OPTIONAL_MODULES,
@@ -60,6 +63,7 @@ from .admission_topology_0226 import (
     OPTIONAL_MODULES_0235 as _V0235_OPTIONAL_MODULES,
     OPTIONAL_MODULES_0236 as _V0236_OPTIONAL_MODULES,
     OPTIONAL_MODULES_103 as _V103_OPTIONAL_MODULES,
+    OPTIONAL_MODULES_104 as _V104_OPTIONAL_MODULES,
     SOURCE_HASHES_0227 as _V0227_SOURCE_HASHES,
     SOURCE_HASHES_0230 as _V0230_SOURCE_HASHES,
     SOURCE_HASHES_0231 as _V0231_SOURCE_HASHES,
@@ -69,6 +73,7 @@ from .admission_topology_0226 import (
     SOURCE_HASHES_0235 as _V0235_SOURCE_HASHES,
     SOURCE_HASHES_0236 as _V0236_SOURCE_HASHES,
     SOURCE_HASHES_103 as _V103_SOURCE_HASHES,
+    SOURCE_HASHES_104 as _V104_SOURCE_HASHES,
 )
 
 # Public provenance names for pinned-source contract tests.
@@ -135,6 +140,8 @@ SOURCE_COHORTS += (_V0235_CORE_HASHES,)
 SOURCE_COHORTS += (_V0236_CORE_HASHES,)
 # v1.0.3 keeps the same admission ownership and loaded bindings.
 SOURCE_COHORTS += (_V103_CORE_HASHES,)
+# v1.0.4 keeps the same admission ownership and loaded bindings.
+SOURCE_COHORTS += (_V104_CORE_HASHES,)
 
 Finish = Callable[[Any, bool], Awaitable[None]]
 
@@ -358,6 +365,15 @@ def _verified() -> tuple[ModuleType, ModuleType] | None:
             functions=_V103_FUNCTIONS,
             decorated=_V103_DECORATED,
             optional_modules=_V103_OPTIONAL_MODULES,
+        ):
+            return None
+    elif _V104_CORE_HASHES in cohorts:
+        from .admission_topology_0226 import verified
+        if root is None or not verified(
+            root, modules[0], modules[1], _V104_SOURCE_HASHES,
+            functions=_V104_FUNCTIONS,
+            decorated=_V104_DECORATED,
+            optional_modules=_V104_OPTIONAL_MODULES,
         ):
             return None
     return modules[0], modules[1]
