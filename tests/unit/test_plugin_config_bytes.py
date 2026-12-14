@@ -89,7 +89,7 @@ def test_shadow_acl_refuses_source_or_callable_drift(shadow_acl, drift):
     assert acl._grant is before
 
 
-@pytest.mark.parametrize("family", ["pm-0225", "pm-0226", "pm-0227", "pm-0230", "pm-0231", "pm-0232", "pm-0233", "pm-0234", "pm-0235", "pm-0236"])
+@pytest.mark.parametrize("family", ["pm-0225", "pm-0226", "pm-0227", "pm-0230", "pm-0231", "pm-0232", "pm-0233", "pm-0234", "pm-0235", "pm-0236", "pm-103"])
 @pytest.mark.parametrize("name", ["_grant_with_pywin32", "_grant_with_icacls", "_whoami_sid"])
 def test_shadow_acl_profile_guard_cannot_be_caught_or_disable_itself(tmp_path, name, family):
     from hermes_feishu_card.install import plugin_config_bytes as planner
@@ -103,8 +103,8 @@ def test_shadow_acl_profile_guard_cannot_be_caught_or_disable_itself(tmp_path, n
     guard = planner._CHILD.split("for name,digest in request['sources'].items():", 1)[0]
     # Exercise the Windows branch on every host, in a fresh real child only.
     guard = guard.replace(
-        "sys.platform=='win32' and request['family'] in ('pm-0225', 'pm-0226', 'pm-0227', 'pm-0230', 'pm-0231', 'pm-0232', 'pm-0233', 'pm-0234', 'pm-0235', 'pm-0236')",
-        "request['family'] in ('pm-0225', 'pm-0226', 'pm-0227', 'pm-0230', 'pm-0231', 'pm-0232', 'pm-0233', 'pm-0234', 'pm-0235', 'pm-0236')",
+        "sys.platform=='win32' and request['family'] in ('pm-0225', 'pm-0226', 'pm-0227', 'pm-0230', 'pm-0231', 'pm-0232', 'pm-0233', 'pm-0234', 'pm-0235', 'pm-0236', 'pm-103')",
+        "request['family'] in ('pm-0225', 'pm-0226', 'pm-0227', 'pm-0230', 'pm-0231', 'pm-0232', 'pm-0233', 'pm-0234', 'pm-0235', 'pm-0236', 'pm-103')",
     )
     probe = guard + (
         "\nscope={'__name__':'hermes_dir_acl','sentinel':home/'entered'}\n"
@@ -308,8 +308,11 @@ def test_private_shadow_modes_cleanup_and_stderr_redaction(tmp_path, monkeypatch
         assert request["family"] in planner.FAMILIES
         assert request["sources"] == planner.FAMILIES[request["family"]]
         assert kwargs["env"] == planner.isolated_child_env(
-            shadow, temp_dir=shadow / "tmp"
+            shadow, install_root=root, temp_dir=shadow / "tmp"
         )
+        # The production boot-gated child is administrative: lazy plugin
+        # installation must stay disabled even though its HOME is a shadow.
+        assert kwargs["env"]["HERMES_DISABLE_LAZY_INSTALLS"] == "1"
         assert "SYNTHETIC-CONFIG-SECRET" not in repr(argv)
         return subprocess.CompletedProcess(argv, 73, stderr=b"SYNTHETIC-STDERR-SECRET")
 
@@ -352,11 +355,29 @@ def test_isolated_child_environment_is_bounded_and_windows_home_safe(tmp_path, m
     assert environment["HOME"] == environment["HERMES_HOME"] == str(home)
     assert environment["USERPROFILE"] == str(home)
     assert environment["HERMES_INSTALL_ROOT"] == str(root)
+    assert environment["HERMES_DISABLE_LAZY_INSTALLS"] == "1"
     assert environment["TEMP"] == environment["TMP"] == str(home / "tmp")
     assert environment["SYSTEMROOT"] == environment["WINDIR"] == r"C:\Windows"
     assert environment["COMSPEC"] == r"C:\Windows\System32\cmd.exe"
     assert environment["PATH"] == r"C:\Windows\System32"
     assert "HFC_PRIVATE_SECRET" not in environment
+
+
+def test_isolated_child_environment_disables_lazy_installs_only_for_admin_children(
+    tmp_path, monkeypatch
+):
+    from hermes_feishu_card.install import plugin_config_bytes as planner
+
+    home = tmp_path / "home"
+    root = tmp_path / "checkout"
+    monkeypatch.delenv("HERMES_DISABLE_LAZY_INSTALLS", raising=False)
+
+    admin = planner.isolated_child_env(home, install_root=root, include_path=True)
+    ordinary = planner.isolated_child_env(home, include_path=True)
+
+    assert admin["HERMES_DISABLE_LAZY_INSTALLS"] == "1"
+    assert "HERMES_DISABLE_LAZY_INSTALLS" not in ordinary
+    assert "HERMES_DISABLE_LAZY_INSTALLS" not in os.environ
 
 
 def test_private_child_neutralizes_platform_version_probe(tmp_path):
@@ -681,3 +702,108 @@ def test_verify_0226_admission_selects_config_version_by_family(tmp_path, monkey
             root, Path("/usr/bin/python3"), home,
             sources=planner.FAMILIES["pm-0231"],
         )
+
+
+def test_pm103_boot_gate_uses_modern_official_imports():
+    """A newly boot-gated family must use v1.0.3's config/utils layout."""
+    from hermes_feishu_card.install import plugin_config_bytes as planner
+
+    tree = ast.parse(planner._CHILD)
+    provider_families = None
+    utils_families = None
+    for node in ast.walk(tree):
+        if (
+            isinstance(node, ast.If)
+            and isinstance(node.test, ast.Compare)
+            and isinstance(node.test.ops[0], ast.In)
+            and isinstance(node.test.comparators[0], ast.Tuple)
+            and len(node.body) == 1
+            and isinstance(node.body[0], ast.Assign)
+            and isinstance(node.body[0].targets[0], ast.Name)
+            and node.body[0].targets[0].id == "config"
+        ):
+            provider_families = {
+                element.value for element in node.test.comparators[0].elts
+            }
+        if (
+            isinstance(node, ast.Assign)
+            and isinstance(node.targets[0], ast.Name)
+            and node.targets[0].id == "utils_source"
+            and isinstance(node.value, ast.IfExp)
+            and isinstance(node.value.test, ast.Compare)
+            and isinstance(node.value.test.ops[0], ast.In)
+            and isinstance(node.value.test.comparators[0], ast.Tuple)
+        ):
+            utils_families = {
+                element.value for element in node.value.test.comparators[0].elts
+            }
+            assert node.value.orelse.value == "utils.py"
+
+    assert "pm-103" in planner.BOOT_GATE_FAMILIES
+    assert "pm-103" in provider_families
+    assert "pm-103" in utils_families
+
+
+def test_pm103_boot_gate_request_and_stale_schema_refused_before_child(
+    tmp_path, monkeypatch
+):
+    """The child plan must carry boot_gate, and a stale stamp must not start it."""
+    from hermes_feishu_card.install import config_backend_0226
+    from hermes_feishu_card.install import plugin_config_bytes as planner
+
+    root = tmp_path / "checkout"
+    home = tmp_path / "home"
+    state = tmp_path / "state"
+    for directory in (root, home, state):
+        directory.mkdir()
+
+    monkeypatch.setattr(
+        planner, "verify_family",
+        lambda _root, family: None if family == "pm-103"
+        else (_ for _ in ()).throw(planner.ConfigBytesRefused("unknown")),
+    )
+
+    class Proof:
+        def verify(self):
+            pass
+
+    monkeypatch.setattr(
+        config_backend_0226, "verify_file_backend",
+        lambda *_args, **_kwargs: Proof(),
+    )
+    captured = {}
+
+    def fake_run(command, **_kwargs):
+        shadow = Path(command[-1])
+        captured.update(
+            json.loads((shadow / "request.json").read_text(encoding="utf-8"))
+        )
+        (shadow / "config.yaml").write_bytes(
+            b"_config_version: 58\nplugins:\n  enabled: []\n  disabled: []\n"
+        )
+        return subprocess.CompletedProcess(command, 0, b"", b"")
+
+    monkeypatch.setattr(planner.subprocess, "run", fake_run)
+    plan = planner._plan_enabled_bytes(
+        root=root, python=Path(sys.executable), home=home, state_dir=state,
+        before=b"_config_version: 58\nplugins: {}\n",
+        desired={"plugins": {"enabled": [], "disabled": []}},
+        enabled_before=False, historical_migration=None,
+    )
+    assert plan.family == "pm-103"
+    assert captured["family"] == "pm-103"
+    assert captured["boot_gate"] is True
+    assert captured["historical_migration"] is None
+
+    def forbidden(*_args, **_kwargs):
+        raise AssertionError("stale schema must not launch the writer child")
+
+    monkeypatch.setattr(planner.subprocess, "run", forbidden)
+    with pytest.raises(planner.ConfigBytesRefused) as caught:
+        planner._plan_enabled_bytes(
+            root=root, python=Path(sys.executable), home=home, state_dir=state,
+            before=b"_config_version: 57\nplugins: {}\n",
+            desired={"plugins": {"enabled": [], "disabled": []}},
+            enabled_before=False, historical_migration=None,
+        )
+    assert caught.value.code == "upstream-migration-required"
