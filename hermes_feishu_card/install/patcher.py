@@ -37,6 +37,7 @@ from .base_contracts import (
     find_base_patch_locations,
     _has_decomposed_base,
     _has_split_exact_base,
+    _is_send_ledgered_final_bracket,
     _parse_exact_base_content,
 )
 from .ast_contracts import (
@@ -384,7 +385,9 @@ def apply_base_patch(
                         if _has_decomposed_base(tree) else _render_exact_base_no_text_hook_block)
     no_text_hook = no_text_renderer(no_text_indent, newline)
     final_renderer = (
-        _render_decomposed_split_base_final_hook_block
+        _render_send_ledgered_final_hook_block
+        if _has_send_ledgered_base(tree)
+        else _render_decomposed_split_base_final_hook_block
         if _has_split_exact_base(tree) and _has_decomposed_base(tree)
         else _render_split_base_final_delivery_hook_block
         if _has_split_exact_base(tree)
@@ -2753,6 +2756,7 @@ def _find_owned_exact_base_blocks(content: str, *, strict: bool):
             _render_split_base_final_delivery_hook_block(final_indent, final_newline),
             _render_decomposed_base_final_hook_block(final_indent, final_newline),
             _render_decomposed_split_base_final_hook_block(final_indent, final_newline),
+            _render_send_ledgered_final_hook_block(final_indent, final_newline),
         ):
             raise ValueError("corrupt exact base patch markers")
         if capture is not None:
@@ -2889,6 +2893,85 @@ def _render_exact_base_final_delivery_hook_block(indent: str, newline: str):
         f"{inner_indent}    \"metadata\": _final_thread_metadata,{newline}",
         f"{inner_indent}}}){newline}",
         *_render_hook_exception_handler(indent, newline),
+        f"{indent}{EXACT_BASE_FINAL_DELIVERY_PATCH_END}{newline}",
+    ]
+
+
+def _has_send_ledgered_base(tree) -> bool:
+    """True only for the v1.0.3 delegation into the extracted ledger helper."""
+    classes = [
+        node for node in tree.body
+        if isinstance(node, ast.ClassDef) and node.name == "BasePlatformAdapter"
+    ]
+    if len(classes) != 1:
+        return False
+    methods = [
+        node for node in classes[0].body
+        if isinstance(node, ast.AsyncFunctionDef) and node.name == "send_final_ledgered"
+    ]
+    return len(methods) == 1 and _is_send_ledgered_final_bracket(methods[0])
+
+
+def _render_send_ledgered_final_hook_block(indent: str, newline: str):
+    """Hook the pinned v1.0.3 send callback inside Hermes' own ledger bracket.
+
+    ``send_ledgered_final`` is a peer-owned wrapper whose ``_send`` closure is
+    not reachable from this file.  Reproduce only that closure here, with the
+    HFC prepare call after the ledger recorded the obligation and before the
+    transport send; the peer still owns ``ledger_bracket`` and finalisation.
+    """
+    inner = _child_indent(indent)
+    deeper = _child_indent(inner)
+    deeper2 = _child_indent(deeper)
+    return [
+        f"{indent}{EXACT_BASE_FINAL_DELIVERY_PATCH_BEGIN}{newline}",
+        f"{indent}_hfc_send_ledgered_ready = False{newline}",
+        f"{indent}try:{newline}",
+        (
+            f"{inner}from hermes_feishu_card.hook_runtime import "
+            f"prepare_decomposed_base_final_delivery as "
+            f"_hfc_prepare_exact_base_final_delivery{newline}"
+        ),
+        (
+            f"{inner}from gateway.platforms.base_delivery_ledger import "
+            f"ledger_bracket as _hfc_ledger_bracket{newline}"
+        ),
+        f"{inner}async def _hfc_send(delivery_adapter, obligation_id, send_metadata):{newline}",
+        f"{deeper}_hfc_adapter = delivery_adapter{newline}",
+        f"{deeper}try:{newline}",
+        (
+            f"{deeper2}_hfc_adapter = (await "
+            f"_hfc_prepare_exact_base_final_delivery({{{newline}"
+        ),
+        f"{deeper2}    'delivery_adapter': delivery_adapter,{newline}",
+        f"{deeper2}    'content': text_content,{newline}",
+        f"{deeper2}    'obligation_id': obligation_id,{newline}",
+        f"{deeper2}    'reply_to': reply_to,{newline}",
+        f"{deeper2}    'metadata': send_metadata,{newline}",
+        f"{deeper2}    'source': event.source,{newline}",
+        f"{deeper2}}}))[0]{newline}",
+        f"{deeper}except Exception:{newline}",
+        f"{deeper2}_hfc_adapter = delivery_adapter{newline}",
+        (
+            f'{deeper}logger.info("[%s] Sending response (%d chars) to %s", '
+            f"_hfc_adapter.name, len(text_content), event.source.chat_id){newline}"
+        ),
+        f"{deeper}if obligation_id is not None:{newline}",
+        f"{deeper2}await self._release_turn_marker(event){newline}",
+        f"{deeper}result = await _hfc_adapter._send_with_retry({newline}",
+        f"{deeper2}chat_id=event.source.chat_id, content=text_content,{newline}",
+        f"{deeper2}reply_to=reply_to, metadata=send_metadata){newline}",
+        f"{deeper}stop_reply_clock(_hfc_adapter, event.source.chat_id, result){newline}",
+        f"{deeper}return result{newline}",
+        f"{inner}_hfc_send_ledgered_ready = True{newline}",
+        f"{indent}except Exception:{newline}",
+        f"{inner}_hfc_send_ledgered_ready = False{newline}",
+        f"{indent}if _hfc_send_ledgered_ready:{newline}",
+        (
+            f"{inner}return await _hfc_ledger_bracket(self, event, session_key, "
+            f"text_content, _hfc_send, metadata=metadata, "
+            f"is_ephemeral_response=is_ephemeral_response){newline}"
+        ),
         f"{indent}{EXACT_BASE_FINAL_DELIVERY_PATCH_END}{newline}",
     ]
 
@@ -4715,9 +4798,30 @@ def _approval_transport_is_verified(runner, call, peer_sources) -> bool:
     except SyntaxError:
         return False
     body = tree.body[1:] if ast.get_docstring(tree) is not None else tree.body
-    return [ast.dump(node) for node in body] == [
-        ast.dump(node) for node in ast.parse(_VERIFIED_APPROVAL_TRANSPORT).body
-    ]
+    expected = ast.parse(_VERIFIED_APPROVAL_TRANSPORT).body
+    return _approval_transport_shape(body) == _approval_transport_shape(expected)
+
+
+def _approval_transport_shape(body):
+    """Normalize the v1.0.3 ``Any`` annotation on the presenter; reject all else."""
+    class Normalize(ast.NodeTransformer):
+        def visit_ImportFrom(self, node):
+            if (node.module == "typing" and node.level == 0
+                    and all(alias.name == "Any" and alias.asname is None
+                            for alias in node.names)):
+                return None
+            return node
+
+        def visit_AnnAssign(self, node):
+            self.generic_visit(node)
+            if (isinstance(node.target, ast.Name)
+                    and isinstance(node.annotation, ast.Name)
+                    and node.annotation.id == "Any"):
+                return ast.Assign(targets=[node.target], value=node.value)
+            return node
+
+    normalizer = Normalize()
+    return [ast.dump(result) for node in body if (result := normalizer.visit(node)) is not None]
 
 
 _VERIFIED_APPROVAL_TRANSPORT = '''

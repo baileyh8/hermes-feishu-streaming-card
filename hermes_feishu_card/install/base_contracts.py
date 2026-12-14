@@ -345,15 +345,16 @@ def _find_exact_base_process_method(tree: ast.Module) -> ast.AsyncFunctionDef:
     ]
     if len(classes) != 1:
         raise ValueError("could not find safe BasePlatformAdapter contract")
-    methods = [
-        node
-        for node in classes[0].body
-        if isinstance(node, ast.AsyncFunctionDef)
-        and node.name == "_process_message_background"
-    ]
-    if len(methods) != 1:
-        raise ValueError("could not find safe BasePlatformAdapter contract")
-    return methods[0]
+    for candidate in ("_process_message_in_task", "_process_message_background"):
+        methods = [
+            node
+            for node in classes[0].body
+            if isinstance(node, ast.AsyncFunctionDef)
+            and node.name == candidate
+        ]
+        if len(methods) == 1:
+            return methods[0]
+    raise ValueError("could not find safe BasePlatformAdapter contract")
 
 
 def _has_decomposed_base(tree: ast.Module) -> bool:
@@ -478,9 +479,14 @@ def _find_split_decomposed_base_patch_locations(
         )
     )
     delegated_ledger = _is_delegated_ledger_bracket(ledger)
+    send_ledgered = _is_send_ledgered_final_bracket(ledger)
     if delegated_ledger:
         _validate_delegated_ledger_contract(
             tree, ledger, record, finish, owned_ledger_blocks, peer_sources,
+        )
+    elif send_ledgered:
+        _validate_send_ledgered_final_contract(
+            tree, ledger, record, finish, peer_sources,
         )
     else:
         _validate_split_ledger_bracket(ledger, owned_ledger_blocks)
@@ -504,8 +510,11 @@ def _find_split_decomposed_base_patch_locations(
         ),
         (
             record,
-            ("self", "event", "session_key", "text_content", "delivery_adapter",
-             "is_ephemeral_response"),
+            (("self", "event", "session_key", "text_content", "delivery_adapter",
+              "is_ephemeral_response", "routing_metadata")
+             if send_ledgered else
+             ("self", "event", "session_key", "text_content", "delivery_adapter",
+              "is_ephemeral_response")),
             (),
         ),
         (
@@ -547,10 +556,15 @@ def _find_split_decomposed_base_patch_locations(
         "_final_thread_metadata = _mark_notify_metadata(_thread_metadata)",
     )
     tts_default = exact(process, "_tts_caption_delivered = False")
+    guard_test = (
+        "text_content and not _tts_caption_delivered and not voice_only"
+        if send_ledgered
+        else "text_content and not _tts_caption_delivered"
+    )
     guard = _unique_exact_base_node(
         ast.walk(process),
         lambda node: isinstance(node, ast.If)
-        and _same_expression(node.test, "text_content and not _tts_caption_delivered"),
+        and _same_expression(node.test, guard_test),
     )
     delegated = exact(
         guard,
@@ -558,7 +572,18 @@ def _find_split_decomposed_base_patch_locations(
     )
     if guard.body != [delegated]:
         raise ValueError(error)
-    attachments = _exact_deliver_attachments(process)
+    if send_ledgered:
+        expected_attachments = ast.parse(
+            "await self._deliver_attachments(event, extracted, _final_thread_metadata, "
+            "anything_sent=delivery_attempted or _tts_caption_delivered or voice_only, "
+            "record_delivery=_record_delivery)"
+        ).body[0]
+        attachments = _unique_exact_base_node(
+            ast.walk(process),
+            lambda node: ast.dump(node) == ast.dump(expected_attachments),
+        )
+    else:
+        attachments = _exact_deliver_attachments(process)
     ordered([extracted, assigned, metadata, tts_default, guard, attachments])
     branches = [
         node
@@ -580,7 +605,7 @@ def _find_split_decomposed_base_patch_locations(
     fl = _unique_exact_base_node(ast.walk(extract), _is_exact_local_filter_assignment)
     recovered = exact(extract, "_recovered = _strip_media_directives(response).strip()")
     restored = exact(extract, "text_content = _recovered")
-    if delegated_ledger:
+    if delegated_ledger or send_ledgered:
         _require_exact_import(
             tree,
             "gateway.runtime_footer",
@@ -621,7 +646,7 @@ def _find_split_decomposed_base_patch_locations(
     delivered = exact(send, "record_delivery(result)")
     if delegated_call.lineno >= delivered.lineno:
         raise ValueError(error)
-    if not delegated_ledger:
+    if not delegated_ledger and not send_ledgered:
         record_source = exact(record, "source = event.source")
         ledger_id = exact(
             record, "_ledger_id = getattr(event, \"ledger_message_id\", None)"
@@ -653,6 +678,11 @@ def _find_split_decomposed_base_patch_locations(
 
     if delegated_ledger:
         final_send = _delegated_final_send_assignment(ledger)
+    elif send_ledgered:
+        # The v1.0.3 peer owns the send callback; anchor the reversible hook at
+        # the adapter's verified delegation into that peer, inside the method so
+        # the ledger has already recorded the obligation before HFC prepares.
+        final_send = _send_ledgered_final_delegation(ledger)
     else:
         ledger_nodes = list(ast.walk(method("send_final_ledgered")))
         ledger_record = _unique_exact_base_node(ledger_nodes, _is_split_record_obligation_call)
@@ -672,6 +702,9 @@ _DELEGATED_LEDGER_PEER = "gateway/platforms/base_delivery_ledger.py"
 _VERIFIED_DELIVERY_LEDGER_SHA256 = (
     "8c8aefe86a6ec3bc05f77136f26bfb2b3d6f82cf7d533777e9ea5da26e6bdee0"
 )
+_VERIFIED_DELIVERY_LEDGER_SHA256_V103 = (
+    "05d17c27cd3deb6f945326e77cca9d99e18a93f80cec7e725b2d42168dceb1c5"
+)
 
 
 def _is_delegated_ledger_bracket(ledger: ast.AsyncFunctionDef) -> bool:
@@ -688,6 +721,77 @@ def _is_delegated_ledger_bracket(ledger: ast.AsyncFunctionDef) -> bool:
 
 
 DELEGATED_BASE_CAPTURE = "nonlocal text_content, reply_to, metadata"
+
+
+def _send_ledgered_final_expected_return() -> ast.Return:
+    parsed = ast.parse(
+        "return await send_ledgered_final(self, event, session_key, text_content, "
+        "metadata, reply_to=reply_to, is_ephemeral_response=is_ephemeral_response)"
+    ).body[0]
+    if not isinstance(parsed, ast.Return):
+        raise ValueError("could not find safe BasePlatformAdapter contract")
+    return parsed
+
+
+def _send_ledgered_final_delegation(ledger: ast.AsyncFunctionDef) -> ast.Return:
+    statements = _executable_statements(ledger)
+    candidate = statements[-1] if statements else None
+    if not isinstance(candidate, ast.Return) or ast.dump(candidate) != ast.dump(
+        _send_ledgered_final_expected_return()
+    ):
+        raise ValueError("could not find safe BasePlatformAdapter contract")
+    return candidate
+
+
+def _is_hfc_ledger_bracket_return(node: ast.AST) -> bool:
+    return (
+        isinstance(node, ast.Return)
+        and isinstance(node.value, ast.Await)
+        and isinstance(node.value.value, ast.Call)
+        and isinstance(node.value.value.func, ast.Name)
+        and node.value.value.func.id == "_hfc_ledger_bracket"
+    )
+
+
+def _is_owned_send_ledgered_hook(node: ast.AST) -> bool:
+    """A patched method keeps HFC's guarded reconciliation before the native return."""
+    if not isinstance(node, ast.Try):
+        return False
+    names = {
+        item.name for item in node.body if isinstance(item, ast.AsyncFunctionDef)
+    }
+    return "_hfc_send" in names and bool(node.handlers)
+
+
+def _is_owned_send_ledgered_prefix(prefix: list[ast.AST]) -> bool:
+    if len(prefix) == 1:
+        return _is_owned_send_ledgered_hook(prefix[0])
+    if len(prefix) != 3:
+        return False
+    flag, hook, guard = prefix
+    return (
+        isinstance(flag, ast.Assign)
+        and len(flag.targets) == 1
+        and isinstance(flag.targets[0], ast.Name)
+        and flag.targets[0].id == "_hfc_send_ledgered_ready"
+        and _is_owned_send_ledgered_hook(hook)
+        and isinstance(guard, ast.If)
+        and _same_expression(guard.test, "_hfc_send_ledgered_ready")
+        and len(guard.body) == 1
+        and _is_hfc_ledger_bracket_return(guard.body[0])
+    )
+
+
+def _is_send_ledgered_final_bracket(ledger: ast.AsyncFunctionDef) -> bool:
+    """True only when v1.0.3 send_final_ledgered forwards to send_ledgered_final."""
+    statements = _executable_statements(ledger)
+    if not statements:
+        return False
+    if ast.dump(statements[-1]) != ast.dump(_send_ledgered_final_expected_return()):
+        return False
+    if len(statements) == 1:
+        return True
+    return _is_owned_send_ledgered_prefix(statements[:-1])
 
 
 def delegated_base_capture_location(
@@ -820,6 +924,144 @@ def _validate_exact_forward(func: ast.AsyncFunctionDef, source: str) -> None:
     expected = ast.parse(source).body[0]
     if len(statements) != 1 or ast.dump(statements[0]) != ast.dump(expected):
         raise ValueError(error)
+
+
+def _validate_send_ledgered_final_contract(
+    tree: ast.Module,
+    ledger: ast.AsyncFunctionDef,
+    record: ast.AsyncFunctionDef,
+    finish: ast.AsyncFunctionDef,
+    peer_sources: Mapping[str, str] | None,
+) -> None:
+    """Accept only the exact v1.0.3 send_ledgered_final extraction.
+
+    The peer module owns the send callback; the adapter methods remain the
+    subclass opt-out seam and must forward the same session identity.
+    """
+    error = "could not find safe BasePlatformAdapter contract"
+    _require_exact_import(
+        tree,
+        "gateway.platforms.base_delivery_ledger",
+        ("finalize_final_obligation", "ledger_attempted", "record_final_obligation",
+         "send_ledgered_final"),
+        error,
+    )
+    if not peer_sources or _DELEGATED_LEDGER_PEER not in peer_sources:
+        raise ValueError(error)
+    peer = peer_sources[_DELEGATED_LEDGER_PEER]
+    from hashlib import sha256
+    if sha256(peer.encode("utf-8")).hexdigest() != _VERIFIED_DELIVERY_LEDGER_SHA256_V103:
+        raise ValueError(error)
+    try:
+        peer_tree = ast.parse(peer)
+    except SyntaxError as exc:
+        raise ValueError(error) from exc
+    helpers = {
+        node.name: node
+        for node in peer_tree.body
+        if isinstance(node, ast.AsyncFunctionDef)
+        and node.name in {
+            "ledger_bracket", "send_ledgered_final",
+            "record_final_obligation", "finalize_final_obligation",
+        }
+    }
+    if set(helpers) != {
+        "ledger_bracket", "send_ledgered_final",
+        "record_final_obligation", "finalize_final_obligation",
+    }:
+        raise ValueError(error)
+    bracket = helpers["ledger_bracket"]
+    args = bracket.args
+    if (
+        tuple(arg.arg for arg in (*args.posonlyargs, *args.args))
+        != ("adapter", "event", "session_key", "text_content", "send")
+        or tuple(arg.arg for arg in args.kwonlyargs) != ("metadata", "is_ephemeral_response")
+        or args.vararg is not None
+        or args.kwarg is not None
+    ):
+        raise ValueError(error)
+    adapter = _unique_exact_base_node(
+        bracket.body,
+        lambda node: isinstance(node, ast.Assign)
+        and len(node.targets) == 1
+        and isinstance(node.targets[0], ast.Name)
+        and node.targets[0].id == "delivery_adapter"
+        and isinstance(node.value, ast.Call)
+        and isinstance(node.value.func, ast.Attribute)
+        and node.value.func.attr == "_final_delivery_adapter",
+    )
+    metadata = _unique_exact_base_node(
+        bracket.body,
+        lambda node: isinstance(node, ast.Assign)
+        and len(node.targets) == 1
+        and isinstance(node.targets[0], ast.Name)
+        and node.targets[0].id == "send_metadata"
+        and isinstance(node.value, ast.Call)
+        and isinstance(node.value.func, ast.Attribute)
+        and node.value.func.attr == "_final_delivery_metadata",
+    )
+    recorded = _unique_exact_base_node(
+        bracket.body,
+        lambda node: isinstance(node, ast.Assign)
+        and len(node.targets) == 1
+        and isinstance(node.targets[0], ast.Name)
+        and node.targets[0].id == "obligation_id"
+        and isinstance(node.value, ast.Await),
+    )
+    sent = _unique_exact_base_node(
+        bracket.body,
+        lambda node: isinstance(node, ast.Assign)
+        and len(node.targets) == 1
+        and isinstance(node.targets[0], ast.Name)
+        and node.targets[0].id == "result"
+        and isinstance(node.value, ast.Await)
+        and isinstance(node.value.value, ast.Call)
+        and isinstance(node.value.value.func, ast.Name)
+        and node.value.value.func.id == "send",
+    )
+    finalized = _unique_exact_base_node(
+        bracket.body,
+        lambda node: isinstance(node, ast.If)
+        and _same_expression(node.test, "obligation_id is not None")
+        and any(
+            isinstance(item, ast.Expr)
+            and isinstance(item.value, ast.Await)
+            and isinstance(item.value.value, ast.Call)
+            and isinstance(item.value.value.func, ast.Attribute)
+            and item.value.value.func.attr == "_finalize_delivery_obligation"
+            for item in node.body
+        ),
+    )
+    returned = _unique_exact_base_node(
+        bracket.body,
+        lambda node: isinstance(node, ast.Return)
+        and isinstance(node.value, ast.Tuple)
+        and len(node.value.elts) == 2
+        and _same_expression(node.value.elts[0], "result")
+        and _same_expression(node.value.elts[1], "delivery_adapter"),
+    )
+    if not (
+        adapter.lineno < metadata.lineno < recorded.lineno < sent.lineno
+        < finalized.lineno < returned.lineno
+    ):
+        raise ValueError(error)
+    forward = helpers["send_ledgered_final"]
+    if not any(
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Name)
+        and node.func.id == "ledger_bracket"
+        for node in ast.walk(forward)
+    ):
+        raise ValueError(error)
+    _validate_exact_forward(
+        record,
+        "return await record_final_obligation(self, event, session_key, text_content, "
+        "delivery_adapter, is_ephemeral_response, routing_metadata)",
+    )
+    _validate_exact_forward(
+        finish,
+        "await finalize_final_obligation(self, obligation_id, result, event, delivery_adapter)",
+    )
 
 
 def _validate_delegated_send_callback(
