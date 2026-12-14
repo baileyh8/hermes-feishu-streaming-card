@@ -36,6 +36,7 @@ from .admission_topology_0226 import (
     CORE_HASHES_0235 as _V0235_CORE_HASHES,
     CORE_HASHES_0236 as _V0236_CORE_HASHES,
     CORE_HASHES_0100 as _V0100_CORE_HASHES,
+    CORE_HASHES_103 as _V103_CORE_HASHES,
     DECORATED_0230 as _V0230_DECORATED,
     DECORATED_0231 as _V0231_DECORATED,
     DECORATED_0232 as _V0232_DECORATED,
@@ -44,6 +45,7 @@ from .admission_topology_0226 import (
     DECORATED_0235 as _V0235_DECORATED,
     DECORATED_0236 as _V0236_DECORATED,
     DECORATED_0100 as _V0100_DECORATED,
+    DECORATED_103 as _V103_DECORATED,
     FUNCTIONS_0230 as _V0230_FUNCTIONS,
     FUNCTIONS_0231 as _V0231_FUNCTIONS,
     FUNCTIONS_0232 as _V0232_FUNCTIONS,
@@ -52,6 +54,7 @@ from .admission_topology_0226 import (
     FUNCTIONS_0235 as _V0235_FUNCTIONS,
     FUNCTIONS_0236 as _V0236_FUNCTIONS,
     FUNCTIONS_0100 as _V0100_FUNCTIONS,
+    FUNCTIONS_103 as _V103_FUNCTIONS,
     OPTIONAL_MODULES_0230 as _V0230_OPTIONAL_MODULES,
     OPTIONAL_MODULES_0231 as _V0231_OPTIONAL_MODULES,
     OPTIONAL_MODULES_0232 as _V0232_OPTIONAL_MODULES,
@@ -60,6 +63,7 @@ from .admission_topology_0226 import (
     OPTIONAL_MODULES_0235 as _V0235_OPTIONAL_MODULES,
     OPTIONAL_MODULES_0236 as _V0236_OPTIONAL_MODULES,
     OPTIONAL_MODULES_0100 as _V0100_OPTIONAL_MODULES,
+    OPTIONAL_MODULES_103 as _V103_OPTIONAL_MODULES,
     SOURCE_HASHES_0227 as _V0227_SOURCE_HASHES,
     SOURCE_HASHES_0230 as _V0230_SOURCE_HASHES,
     SOURCE_HASHES_0231 as _V0231_SOURCE_HASHES,
@@ -75,12 +79,7 @@ from .admission_topology_0226 import (
     OPTIONAL_MODULES_0102 as _V0102_OPTIONAL_MODULES,
     SOURCE_HASHES_0102 as _V0102_SOURCE_HASHES,
     SYNC_DECORATED_0102 as _V0102_SYNC_DECORATED,
-    CORE_HASHES_0103 as _V0103_CORE_HASHES,
-    DECORATED_0103 as _V0103_DECORATED,
-    FUNCTIONS_0103 as _V0103_FUNCTIONS,
-    OPTIONAL_MODULES_0103 as _V0103_OPTIONAL_MODULES,
-    SOURCE_HASHES_0103 as _V0103_SOURCE_HASHES,
-    SYNC_DECORATED_0103 as _V0103_SYNC_DECORATED,
+    SOURCE_HASHES_103 as _V103_SOURCE_HASHES,
 )
 
 # Public provenance names for pinned-source contract tests.
@@ -153,9 +152,8 @@ SOURCE_COHORTS += (_V0100_CORE_HASHES,)
 # v1.0.2 (750c82d8c6ea) keeps the v1.0.0 topology; 22 of the 47 closure
 # files drifted, 25 unchanged.
 SOURCE_COHORTS += (_V0102_CORE_HASHES,)
-# v1.0.3 (0d1146454c) keeps the v1.0.2 admission and persistence topology;
-# 18 of the 47 closure files drifted, 29 unchanged.
-SOURCE_COHORTS += (_V0103_CORE_HASHES,)
+# v1.0.3 keeps the same admission ownership and loaded bindings.
+SOURCE_COHORTS += (_V103_CORE_HASHES,)
 
 Finish = Callable[[Any, bool], Awaitable[None]]
 
@@ -192,9 +190,15 @@ def _compiled_code(code: CodeType, name: str, owner: str | None = None) -> CodeT
         code = next(
             v for v in code.co_consts if isinstance(v, CodeType) and v.co_name == owner
         )
-    return next(
+    found = [
         v for v in code.co_consts if isinstance(v, CodeType) and v.co_name == name
-    )
+    ]
+    if len(found) != 1:
+        # Drop typing-only overload stubs; two real bodies stay ambiguous.
+        found = [v for v in found if v.co_names or v.co_consts not in ((None,), ())]
+    if len(found) != 1:
+        raise StopIteration(name)
+    return found[0]
 
 
 def _original(function: Any) -> Any:
@@ -384,13 +388,13 @@ def _verified() -> tuple[ModuleType, ModuleType] | None:
             optional_modules=_V0102_OPTIONAL_MODULES,
         ):
             return None
-    elif _V0103_CORE_HASHES in cohorts:
+    elif _V103_CORE_HASHES in cohorts:
         from .admission_topology_0226 import verified
         if root is None or not verified(
-            root, modules[0], modules[1], _V0103_SOURCE_HASHES,
-            functions=_V0103_FUNCTIONS,
-            decorated=_V0103_DECORATED,
-            optional_modules=_V0103_OPTIONAL_MODULES,
+            root, modules[0], modules[1], _V103_SOURCE_HASHES,
+            functions=_V103_FUNCTIONS,
+            decorated=_V103_DECORATED,
+            optional_modules=_V103_OPTIONAL_MODULES,
         ):
             return None
     return modules[0], modules[1]

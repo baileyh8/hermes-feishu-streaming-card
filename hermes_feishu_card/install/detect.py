@@ -403,7 +403,7 @@ def _detect_admission_completion(root: Path, base: str) -> tuple[bool, str] | No
         CORE_HASHES_0236,
         CORE_HASHES_0100,
         CORE_HASHES_0102,
-        CORE_HASHES_0103,
+        CORE_HASHES_103,
         SOURCE_HASHES_0227,
         SOURCE_HASHES_0230,
         SOURCE_HASHES_0231,
@@ -414,7 +414,7 @@ def _detect_admission_completion(root: Path, base: str) -> tuple[bool, str] | No
         SOURCE_HASHES_0236,
         SOURCE_HASHES_0100,
         SOURCE_HASHES_0102,
-        SOURCE_HASHES_0103,
+        SOURCE_HASHES_103,
         source_bytes,
     )
     if hashes == CORE_HASHES and source_bytes(root) is None:
@@ -439,7 +439,7 @@ def _detect_admission_completion(root: Path, base: str) -> tuple[bool, str] | No
         return False, "unsupported-source"
     if hashes == CORE_HASHES_0102 and source_bytes(root, SOURCE_HASHES_0102) is None:
         return False, "unsupported-source"
-    if hashes == CORE_HASHES_0103 and source_bytes(root, SOURCE_HASHES_0103) is None:
+    if hashes == CORE_HASHES_103 and source_bytes(root, SOURCE_HASHES_103) is None:
         return False, "unsupported-source"
     return True, "verified-source-cohort"
 
@@ -601,6 +601,8 @@ def _select_hook_strategy(version: str) -> str:
     # calendar versions below the 2026.5.0 modern floor (e.g. v2026.4.23)
     # must stay legacy or the wrong hooks are installed on that layout.
     if (parsed[0] == 0 and parsed >= (0, 13, 0)) or parsed[0] == 1 or parsed >= (2026, 5, 0):
+        return "gateway_run_013_plus"
+    if parsed[0] == 1 and parsed >= (1, 0, 3):
         return "gateway_run_013_plus"
     return "legacy_gateway_run"
 

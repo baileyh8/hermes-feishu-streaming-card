@@ -2649,9 +2649,20 @@ def _exact_base_delivery_hook_available() -> bool:
         names |= set(getattr(getattr(in_task, "__code__", None), "co_names", ()) or ())
         if {"prepare_exact_base_final_delivery", "finalize_exact_base_no_text"}.issubset(names):
             return True
+        decomposed_names = {
+            "capture_decomposed_base_context",
+            "finalize_exact_base_no_text",
+            "_send_final_text",
+        }
+        decomposed = decomposed_names.issubset(names)
+        if not decomposed and "_process_message_in_task" in names:
+            task = getattr(BasePlatformAdapter, "_process_message_in_task", None)
+            task_names = set(getattr(getattr(task, "__code__", None), "co_names", ()) or ())
+            if decomposed_names.issubset(task_names):
+                names = names | task_names
+                decomposed = True
         send = getattr(BasePlatformAdapter, "_send_final_text", None)
         send_names = set(getattr(getattr(send, "__code__", None), "co_names", ()))
-        decomposed = {"capture_decomposed_base_context", "finalize_exact_base_no_text", "_send_final_text"}.issubset(names)
         if decomposed and {
             "prepare_decomposed_base_final_delivery", "_record_delivery_obligation",
             "_send_with_retry", "_finalize_delivery_obligation",
@@ -2660,6 +2671,35 @@ def _exact_base_delivery_hook_available() -> bool:
         ledger = getattr(BasePlatformAdapter, "send_final_ledgered", None)
         ledger_code = getattr(ledger, "__code__", None)
         ledger_names = set(getattr(ledger_code, "co_names", ()))
+        if (
+            decomposed
+            and "send_final_ledgered" in send_names
+            and "prepare_decomposed_base_final_delivery" in ledger_names
+            and "ledger_bracket" in ledger_names
+        ):
+            # v1.0.3 delegates to the peer ledger_bracket via nested _hfc_send.
+            callback = next(
+                (code for code in getattr(ledger_code, "co_consts", ())
+                 if isinstance(code, CodeType) and code.co_name == "_hfc_send"),
+                None,
+            )
+            try:
+                from gateway.platforms.base_delivery_ledger import ledger_bracket
+            except Exception:
+                ledger_bracket = None
+            bound = ledger.__globals__.get("_hfc_ledger_bracket")
+            if (
+                callback is not None
+                and "_send_with_retry" in callback.co_names
+                and "_release_turn_marker" in callback.co_names
+                and "_hfc_prepare_exact_base_final_delivery" in callback.co_freevars
+                and ledger_bracket is not None
+                and (bound is None or bound is ledger_bracket)
+                and {"_record_delivery_obligation", "_finalize_delivery_obligation"}.issubset(
+                    ledger_bracket.__code__.co_names
+                )
+            ):
+                return True
         if decomposed and "send_final_ledgered" in send_names and "ledger_bracket" in ledger_names:
             # v0.23.2 splits the ledger around a nested send callback. Check
             # the hook in that callback and the live binding of its ledger.
