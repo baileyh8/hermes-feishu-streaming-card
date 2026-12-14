@@ -97,6 +97,7 @@ def test_every_writer_family_has_a_launch_source_contract():
             },
         }
     extra["pm-103"] = extra["pm-0236"]
+    extra["pm-102"] = extra["pm-0236"]
     for family, sources in planner.LAUNCH_SOURCES.items():
         assert base <= set(sources), family
         assert set(sources) - base == extra.get(family, set()), family
