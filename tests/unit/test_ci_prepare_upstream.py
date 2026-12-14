@@ -182,7 +182,8 @@ class TestCIPrepareUpstream(unittest.TestCase):
         manifest_file = ROOT / "tools/upstream_fixtures.json"
         self.assertTrue(manifest_file.exists())
         manifest = json.loads(manifest_file.read_text(encoding="utf-8"))
-        self.assertEqual(len(manifest), 27)
+        self.assertEqual(len(manifest), 28)
+        self.assertEqual(next(e["ref"] for e in manifest if e["path"] == ".upstream/103"), "0d1146454c1f98757ec420f14ab480c29dc8367e")
         self.assertEqual(next(e["ref"] for e in manifest if e["path"] == ".upstream/0236"), "a6d60eda2aa6d0bf59189a79647ca8e35600a141")
         self.assertEqual(
             next(e["ref"] for e in manifest if e["path"] == ".upstream/0230"),

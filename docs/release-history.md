@@ -4,6 +4,8 @@
 
 | 版本 | 重点 |
 |---|---|
+| [v5.0.35](release-notes-v5.0.35.md) | [#578](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/578) |
+| [v5.0.25](release-notes-v5.0.25.md) | 终局确认丢失后的有界幂等对账、Windows 5.1 凭据探针与安装诊断说明 |
 | [v5.0.34](release-notes-v5.0.34.md) | [#564](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/564) |
 | [v5.0.24](release-notes-v5.0.24.md) | PM 恢复 HOME 校验、恢复顺序与默认关闭的原生审批规则提示 |
 | [v5.0.23](release-notes-v5.0.23.md) | 完成通知最短时长、sender 身份路由与有界分段 |
