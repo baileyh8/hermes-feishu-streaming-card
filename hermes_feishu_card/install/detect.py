@@ -402,6 +402,7 @@ def _detect_admission_completion(root: Path, base: str) -> tuple[bool, str] | No
         CORE_HASHES_0235,
         CORE_HASHES_0236,
         CORE_HASHES_103,
+        CORE_HASHES_102,
         SOURCE_HASHES_0227,
         SOURCE_HASHES_0230,
         SOURCE_HASHES_0231,
@@ -411,6 +412,7 @@ def _detect_admission_completion(root: Path, base: str) -> tuple[bool, str] | No
         SOURCE_HASHES_0235,
         SOURCE_HASHES_0236,
         SOURCE_HASHES_103,
+        SOURCE_HASHES_102,
         source_bytes,
     )
     if hashes == CORE_HASHES and source_bytes(root) is None:
@@ -432,6 +434,8 @@ def _detect_admission_completion(root: Path, base: str) -> tuple[bool, str] | No
     if hashes == CORE_HASHES_0236 and source_bytes(root, SOURCE_HASHES_0236) is None:
         return False, "unsupported-source"
     if hashes == CORE_HASHES_103 and source_bytes(root, SOURCE_HASHES_103) is None:
+        return False, "unsupported-source"
+    if hashes == CORE_HASHES_102 and source_bytes(root, SOURCE_HASHES_102) is None:
         return False, "unsupported-source"
     return True, "verified-source-cohort"
 
@@ -588,9 +592,14 @@ def _select_hook_strategy(version: str) -> str:
     parsed = _parse_version(version)
     if parsed is None:
         return ""
-    if (parsed[0] == 0 and parsed >= (0, 13, 0)) or parsed >= (2026, 5, 0):
-        return "gateway_run_013_plus"
-    if parsed[0] == 1 and parsed >= (1, 0, 3):
+    # Calendar releases keep the month/day threshold; semver releases (0.13+,
+    # 1.x) select the modern strategy independently. A semver major must not be
+    # compared against a calendar year.
+    if parsed[0] >= 2026:
+        if parsed >= (2026, 5, 0):
+            return "gateway_run_013_plus"
+        return "legacy_gateway_run"
+    if parsed >= (0, 13, 0):
         return "gateway_run_013_plus"
     return "legacy_gateway_run"
 
