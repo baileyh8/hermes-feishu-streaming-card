@@ -4,6 +4,8 @@
 
 | Version | Highlights |
 |---|---|
+| [v5.0.36](release-notes-v5.0.36.en.md) | [#582](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/582) |
+| [v5.0.26](release-notes-v5.0.26.en.md) | Hermes v0.23.2 compatibility, reversible installation and approval notifications |
 | [v5.0.35](release-notes-v5.0.35.en.md) | [#578](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/578) |
 | [v5.0.25](release-notes-v5.0.25.en.md) | Bounded terminal ACK reconciliation, Windows 5.1 credential probe and installation diagnostics |
 | [v5.0.34](release-notes-v5.0.34.en.md) | [#564](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/564) |

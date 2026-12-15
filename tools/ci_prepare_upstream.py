@@ -141,7 +141,7 @@ def prepare_upstream_worktrees(manifest_raw: Any, target_root: Path,
     unique_refs = sorted({entry["ref"] for entry in entries})
     tag_refs = sorted({"refs/tags/" + row["tag"] for row in entries if "tag" in row})
     refspecs = [ref + ":" + ref for ref in tag_refs]
-    _git(["-C", str(git_dir), "fetch", "--depth=1", remote_url, *unique_refs, *refspecs], phase="fetch")
+    _git(["-C", str(git_dir), "fetch", "--no-tags", "--depth=1", remote_url, *unique_refs, *refspecs], phase="fetch")
     for row in entries:
         if "tag" in row:
             ref = "refs/tags/" + row["tag"] + "^{commit}"
