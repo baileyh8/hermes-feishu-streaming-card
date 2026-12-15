@@ -322,3 +322,25 @@ def test_table_element_builder_rejects_unrepresentable_tables():
     row = tuple("v" for _ in header)
     wide = MarkdownTable(headers=header, rows=(row,), raw="")
     assert build_table_element(wide, 0) is None
+
+
+def test_native_table_generated_labels_cannot_hide_distinct_column_meanings():
+    from hermes_feishu_card.native_tables import build_table_element
+    from hermes_feishu_card.text import MarkdownTable, transform_table_overflow
+
+    text = "| Name | Name | Name (2) | | Column 4 |\n| --- | --- | --- | --- | --- |\n| first | second | literal | blank | explicit |"
+    table = MarkdownTable(
+        headers=("Name", "Name", "Name (2)", "", "Column 4"),
+        rows=(("first", "second", "literal", "blank", "explicit"),),
+        raw=text,
+    )
+    element = build_table_element(table, 0)
+    assert element is not None
+    names = [column["display_name"] for column in element["columns"]]
+    assert names == ["Name", "Name (3)", "Name (2)", "Column 4 (2)", "Column 4"]
+    assert list(element["rows"][0].values()) == ["first", "second", "literal", "blank", "explicit"]
+    compacted = transform_table_overflow(text, max_tables=0).text
+    assert "- Name (3): second" in compacted
+    assert "- Name (2): literal" in compacted
+    assert "- Column 4 (2): blank" in compacted
+    assert "- Column 4: explicit" in compacted
