@@ -168,6 +168,11 @@ def main():
             os.environ[required]="1"
             paths=sorted((ROOT/"tests/integration").glob(f"test_v{version}_*.py"))
             targets.extend(str(p.relative_to(ROOT)) for p in paths if str(p.relative_to(ROOT)) not in targets)
+            if version=="102" and item.get("tag")=="v1.0.2":
+                FORWARD.add("HFC_REQUIRE_1002_PIN")
+                os.environ["HFC_REQUIRE_1002_PIN"]="1"
+                if "tests/integration/test_v1002_source_binding.py" not in targets:
+                    targets.append("tests/integration/test_v1002_source_binding.py")
     fixture = Path(os.environ["HFC_FIXED_TAG_SOURCE_ROOT"])
     with ThreadPoolExecutor(max_workers=args.workers) as pool:
         results = list(pool.map(lambda index: run_worker(index, args, targets, fixture),

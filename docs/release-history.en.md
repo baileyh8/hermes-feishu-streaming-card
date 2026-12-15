@@ -4,6 +4,8 @@
 
 | Version | Highlights |
 |---|---|
+| [v5.0.37](release-notes-v5.0.37.en.md) | [#586](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/586) |
+| [v5.0.27](release-notes-v5.0.27.en.md) | Hermes v0.23.3 compatibility (schema 54 / `Persistence`) and intentional-silence `NO_REPLY` card settlement |
 | [v5.0.36](release-notes-v5.0.36.en.md) | [#582](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/582) |
 | [v5.0.26](release-notes-v5.0.26.en.md) | Hermes v0.23.2 compatibility, reversible installation and approval notifications |
 | [v5.0.35](release-notes-v5.0.35.en.md) | [#578](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/578) |
