@@ -89,7 +89,7 @@ def test_shadow_acl_refuses_source_or_callable_drift(shadow_acl, drift):
     assert acl._grant is before
 
 
-@pytest.mark.parametrize("family", ["pm-0225", "pm-0226", "pm-0227", "pm-0230", "pm-0231", "pm-0232", "pm-0233", "pm-0234", "pm-0235", "pm-0236", "pm-103", "pm-104"])
+@pytest.mark.parametrize("family", ["pm-0225", "pm-0226", "pm-0227", "pm-0230", "pm-0231", "pm-0232", "pm-0233", "pm-0234", "pm-0235", "pm-0236", "pm-103", "pm-104", "pm-102"])
 @pytest.mark.parametrize("name", ["_grant_with_pywin32", "_grant_with_icacls", "_whoami_sid"])
 def test_shadow_acl_profile_guard_cannot_be_caught_or_disable_itself(tmp_path, name, family):
     from hermes_feishu_card.install import plugin_config_bytes as planner
@@ -103,8 +103,8 @@ def test_shadow_acl_profile_guard_cannot_be_caught_or_disable_itself(tmp_path, n
     guard = planner._CHILD.split("for name,digest in request['sources'].items():", 1)[0]
     # Exercise the Windows branch on every host, in a fresh real child only.
     guard = guard.replace(
-        "sys.platform=='win32' and request['family'] in ('pm-0225', 'pm-0226', 'pm-0227', 'pm-0230', 'pm-0231', 'pm-0232', 'pm-0233', 'pm-0234', 'pm-0235', 'pm-0236', 'pm-103', 'pm-104')",
-        "request['family'] in ('pm-0225', 'pm-0226', 'pm-0227', 'pm-0230', 'pm-0231', 'pm-0232', 'pm-0233', 'pm-0234', 'pm-0235', 'pm-0236', 'pm-103', 'pm-104')",
+        "sys.platform=='win32' and request['family'] in ('pm-0225', 'pm-0226', 'pm-0227', 'pm-0230', 'pm-0231', 'pm-0232', 'pm-0233', 'pm-0234', 'pm-0235', 'pm-0236', 'pm-103', 'pm-104', 'pm-102')",
+        "request['family'] in ('pm-0225', 'pm-0226', 'pm-0227', 'pm-0230', 'pm-0231', 'pm-0232', 'pm-0233', 'pm-0234', 'pm-0235', 'pm-0236', 'pm-103', 'pm-104', 'pm-102')",
     )
     probe = guard + (
         "\nscope={'__name__':'hermes_dir_acl','sentinel':home/'entered'}\n"
@@ -363,28 +363,35 @@ def test_isolated_child_environment_is_bounded_and_windows_home_safe(tmp_path, m
     assert "HFC_PRIVATE_SECRET" not in environment
 
 
-def test_isolated_child_environment_disables_lazy_installs_only_for_admin_children(
+def test_isolated_child_environment_disables_lazy_installs_for_pinned_admin_children(
     tmp_path, monkeypatch
 ):
     from hermes_feishu_card.install import plugin_config_bytes as planner
 
     home = tmp_path / "home"
     root = tmp_path / "checkout"
+    v102_root = tmp_path / "checkout-102"
     legacy_root = tmp_path / "legacy"
     monkeypatch.delenv("HERMES_DISABLE_LAZY_INSTALLS", raising=False)
     monkeypatch.setattr(
         planner, "verify_family",
-        lambda candidate, family: None if candidate == root and family == "pm-103"
+        lambda candidate, family: None if (candidate, family) in (
+            (root, "pm-103"), (v102_root, "pm-102")
+        )
         else (_ for _ in ()).throw(planner.ConfigBytesRefused("unknown")),
     )
 
     admin = planner.isolated_child_env(home, install_root=root, include_path=True)
+    v102 = planner.isolated_child_env(
+        home, install_root=v102_root, include_path=True
+    )
     legacy = planner.isolated_child_env(
         home, install_root=legacy_root, include_path=True
     )
     ordinary = planner.isolated_child_env(home, include_path=True)
 
     assert admin["HERMES_DISABLE_LAZY_INSTALLS"] == "1"
+    assert v102["HERMES_DISABLE_LAZY_INSTALLS"] == "1"
     assert "HERMES_DISABLE_LAZY_INSTALLS" not in legacy
     assert "HERMES_DISABLE_LAZY_INSTALLS" not in ordinary
     assert "HERMES_DISABLE_LAZY_INSTALLS" not in os.environ
