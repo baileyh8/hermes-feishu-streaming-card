@@ -470,6 +470,26 @@ SOURCE_HASHES_103 = {
 }
 CORE_HASHES_103 = {name: SOURCE_HASHES_103[name] for name in (
     "gateway.session_ingress", "gateway.session_authority")}
+# v1.0.4 keeps the same admission ownership and loaded bindings while
+# rebinding the changed Gateway and Persistence source bytes.
+SOURCE_HASHES_104 = {
+    **SOURCE_HASHES_103,
+    "gateway.session_authority": "2ad2568a1dd0f627cda888949729eabb8de31d4d110d5700d54e1ef23cc27531",
+    "gateway.session_settlement_recovery": "ea951bd558915169262e504c0390727e2d192e3c6bb407178911bd65b788cc99",
+    "gateway.session_runtime_workers": "c48416b3b13ed683d6fb0ddcc96baab89e435a09b1395b5ce6b9d75cee64bf09",
+    "gateway.session_ingress_media": "1d415c35e19565b97efea94884cf964c09781e53f612595e135a23a905fd2986",
+    "gateway.run": "0aca4c944f6a6ea13369fa490d5bbdcde05da5ccd3ccb4ca5c10c67ecb292e91",
+    "gateway.run_background": "7641e2381d6fe8bae770ab293d13cb7e5b0e416ce299d493dd02f55b24344d1c",
+    "gateway.run_turn_runner": "8302b5cde49f2e2773cf15e00b087976410f4a798beb07578a9d30480b0fb513",
+    "gateway.run_inbound": "66e99b8ed9e10af41dadf5eefc2a6be1570499eeb3df58ed93eeaa7aaea62eb0",
+    "gateway.run_startup": "a1f73d2e4b707b49b9a992e14e0b71bba0a916a4389777b5db98d2f52b391c2b",
+    "cron.scheduler_delivery": "68fab935a95239fa5fd0cc45864890157e76a961df9702b524e290c2b5ba5f04",
+    "gateway.session_persistence": "3e82d9ee52a3c92f65b743ce8ed0638de149da65cd5f9fa9a62fcf34441d527a",
+    "persistence.authority.runtime": "cc913f4ae216c13f12711bdf44c608c78a6c85707358cec9dfa1738076a8059d",
+    "persistence.sqlite._backend": "368e76200dd48059efb8b9e64928111b4a582df80aab9f53ea0974da130e9504",
+}
+CORE_HASHES_104 = {name: SOURCE_HASHES_104[name] for name in (
+    "gateway.session_ingress", "gateway.session_authority")}
 # Exact rendered bytes produced by decomposed_ownership.render for the pinned
 # clean v0.23.0 sources and HFC 5.0.17. A full installer render is too costly
 # on a terminal admission request; the project test proves these hashes are
@@ -628,11 +648,20 @@ EXPECTED_RENDERED_HASHES_103: dict[str, str] = {
     'gateway/run_turn_prepare.py': '7e0e64ada314260159646428e16efce097db70d743cdc93d3f748d34a42a2025',
     'gateway/run_turn_runner.py': 'c1ba60ebb78c0738935ebcc73a1ed3979808ffe7bfd8065b1f8e6474578049e0',
 }
+EXPECTED_RENDERED_HASHES_104: dict[str, str] = {
+    **EXPECTED_RENDERED_HASHES_103,
+    'cron/scheduler_delivery.py': 'ac5a198aaa2f92b09ad022be5a89f7f5dfb3d74ec8849527500c89c83f64d281',
+    'gateway/run.py': '0aca4c944f6a6ea13369fa490d5bbdcde05da5ccd3ccb4ca5c10c67ecb292e91',
+    'gateway/run_background.py': '7641e2381d6fe8bae770ab293d13cb7e5b0e416ce299d493dd02f55b24344d1c',
+    'gateway/run_inbound.py': '7be8de871b33a1f332476bc1e34745abcec930e0ac53496a2c530cbdb5929880',
+    'gateway/run_startup.py': 'e313780ee4cfd6b417b55eebcf0afa6f2f21107b81ac53e97d2c1983b898b5d3',
+    'gateway/run_turn_runner.py': 'd5282aae75c2a732b17356989b3830c00f7e052a3f342b1837d0d9ac04ea76f9',
+}
 TOPOLOGY_HASHES = (SOURCE_HASHES, SOURCE_HASHES_0227, SOURCE_HASHES_0230,
                    SOURCE_HASHES_0231, SOURCE_HASHES_0232, SOURCE_HASHES_0233,
                    SOURCE_HASHES_0234, SOURCE_HASHES_0235, SOURCE_HASHES_0236,
                    SOURCE_HASHES_0100, SOURCE_HASHES_0102,
-                   SOURCE_HASHES_103)
+                   SOURCE_HASHES_103, SOURCE_HASHES_104)
 _FUNCTIONS = {
     "gateway.platforms.base": ("_split_post_delivery_entry",
                                "BasePlatformAdapter.send_typing", "BasePlatformAdapter.on_processing_start"),
@@ -851,6 +880,10 @@ FUNCTIONS_103 = FUNCTIONS_0236
 DECORATED_103 = DECORATED_0236
 SYNC_DECORATED_103 = SYNC_DECORATED_0236
 OPTIONAL_MODULES_103 = OPTIONAL_MODULES_0236
+FUNCTIONS_104 = FUNCTIONS_103
+DECORATED_104 = DECORATED_103
+SYNC_DECORATED_104 = SYNC_DECORATED_103
+OPTIONAL_MODULES_104 = OPTIONAL_MODULES_103
 
 
 _MISSING_DEFAULT = object()
@@ -975,7 +1008,7 @@ def _read_023_set_sources(
                 if name == "gateway.platforms.base" and source_hashes in (
                     SOURCE_HASHES_0232, SOURCE_HASHES_0233, SOURCE_HASHES_0234,
                     SOURCE_HASHES_0235, SOURCE_HASHES_0236, SOURCE_HASHES_0100,
-                    SOURCE_HASHES_0102, SOURCE_HASHES_103,
+                    SOURCE_HASHES_0102, SOURCE_HASHES_103, SOURCE_HASHES_104,
                 ):
                     from .install.source_layout import read_peer_contract_sources
                     peer_sources = read_peer_contract_sources(root)
@@ -1101,6 +1134,14 @@ def source_bytes_103(
 ) -> tuple[dict[str, bytes], dict[str, bytes]] | None:
     return _read_023_set_sources(
         root, SOURCE_HASHES_103, (EXPECTED_RENDERED_HASHES_103,),
+    )
+
+
+def source_bytes_104(
+    root: Path,
+) -> tuple[dict[str, bytes], dict[str, bytes]] | None:
+    return _read_023_set_sources(
+        root, SOURCE_HASHES_104, (EXPECTED_RENDERED_HASHES_104,),
     )
 
 
@@ -1247,6 +1288,9 @@ def source_bytes(
     if expected == SOURCE_HASHES_103:
         pair = source_bytes_103(root)
         return None if pair is None else pair[0]
+    if expected == SOURCE_HASHES_104:
+        pair = source_bytes_104(root)
+        return None if pair is None else pair[0]
     try:
         result = {}
         for name, digest in (expected or SOURCE_HASHES).items():
@@ -1359,6 +1403,11 @@ def verified(
         if pair is None:
             return False
         sources, code_sources = pair
+    elif expected == SOURCE_HASHES_104:
+        pair = source_bytes_104(root)
+        if pair is None:
+            return False
+        sources, code_sources = pair
     else:
         legacy_sources = source_bytes(root, expected)
         if legacy_sources is None:
@@ -1378,6 +1427,7 @@ def verified(
         else SYNC_DECORATED_0100 if expected == SOURCE_HASHES_0100
         else SYNC_DECORATED_0102 if expected == SOURCE_HASHES_0102
         else SYNC_DECORATED_103 if expected == SOURCE_HASHES_103
+        else SYNC_DECORATED_104 if expected == SOURCE_HASHES_104
         else frozenset()
     )
     modules = {"gateway.session_ingress": ingress, "gateway.session_authority": authority}
@@ -1435,6 +1485,7 @@ def verified(
             SOURCE_HASHES_0230, SOURCE_HASHES_0231, SOURCE_HASHES_0232,
             SOURCE_HASHES_0233, SOURCE_HASHES_0234, SOURCE_HASHES_0235,
             SOURCE_HASHES_0236, SOURCE_HASHES_0100, SOURCE_HASHES_0102,
+            SOURCE_HASHES_104,
         ):
             settlement = modules.get("gateway.session_settlement_recovery")
             workers = modules.get("gateway.session_runtime_workers")
@@ -1480,7 +1531,11 @@ def verified(
                         or "release_admission_media" not in
                         settlement._release_media.__code__.co_names):
                     return False
-        if expected in (SOURCE_HASHES_0233, SOURCE_HASHES_0234, SOURCE_HASHES_0235, SOURCE_HASHES_0236, SOURCE_HASHES_0100, SOURCE_HASHES_0102):
+        if expected in (
+            SOURCE_HASHES_0233, SOURCE_HASHES_0234, SOURCE_HASHES_0235,
+            SOURCE_HASHES_0236, SOURCE_HASHES_0100, SOURCE_HASHES_0102,
+            SOURCE_HASHES_104,
+        ):
             persistence_mod = modules.get("gateway.session_persistence")
             if persistence_mod is None:
                 return False
@@ -1524,7 +1579,10 @@ def verified(
             if (sqlite_runtime_mod is not None and sqlite_ends_mod is not None
                     and getattr(sqlite_runtime_mod, "_runtime_ends", None) is not sqlite_ends_mod):
                 return False
-            if expected in (SOURCE_HASHES_0234, SOURCE_HASHES_0235, SOURCE_HASHES_0236, SOURCE_HASHES_0100, SOURCE_HASHES_0102):
+            if expected in (
+                SOURCE_HASHES_0234, SOURCE_HASHES_0235, SOURCE_HASHES_0236,
+                SOURCE_HASHES_0100, SOURCE_HASHES_0102, SOURCE_HASHES_104,
+            ):
                 vocabulary_mod = modules.get("persistence.authority.vocabulary")
                 if vocabulary_mod is not None:
                     retry_helper = getattr(vocabulary_mod, "retry_input", None)
