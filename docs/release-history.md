@@ -4,6 +4,8 @@
 
 | 版本 | 重点 |
 |---|---|
+| [v5.0.36](release-notes-v5.0.36.md) | [#582](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/582) |
+| [v5.0.26](release-notes-v5.0.26.md) | Hermes v0.23.2 兼容、可逆安装与审批通知适配 |
 | [v5.0.35](release-notes-v5.0.35.md) | [#578](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/578) |
 | [v5.0.25](release-notes-v5.0.25.md) | 终局确认丢失后的有界幂等对账、Windows 5.1 凭据探针与安装诊断说明 |
 | [v5.0.34](release-notes-v5.0.34.md) | [#564](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/564) |
