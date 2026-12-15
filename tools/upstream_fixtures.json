@@ -140,5 +140,11 @@
     "path": ".upstream/103",
     "ref": "0d1146454c1f98757ec420f14ab480c29dc8367e",
     "tag": "v1.0.3"
+  },
+  {
+    "name": "Checkout Hermes v1.0.4",
+    "path": ".upstream/104",
+    "ref": "3158e0779add50282a6fa69e16e4eb2a26a9a623",
+    "tag": "v1.0.4"
   }
 ]

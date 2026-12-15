@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 from contextvars import ContextVar
 from dataclasses import dataclass, field, fields, is_dataclass
+import dis
 from functools import wraps
 from hashlib import sha256
 import importlib
@@ -38,6 +39,7 @@ from .admission_topology_0226 import (
     CORE_HASHES_0100 as _V0100_CORE_HASHES,
     CORE_HASHES_103 as _V103_CORE_HASHES,
     CORE_HASHES_104 as _V104_CORE_HASHES,
+    CORE_HASHES_102 as _V102_CORE_HASHES,
     DECORATED_0230 as _V0230_DECORATED,
     DECORATED_0231 as _V0231_DECORATED,
     DECORATED_0232 as _V0232_DECORATED,
@@ -48,6 +50,7 @@ from .admission_topology_0226 import (
     DECORATED_0100 as _V0100_DECORATED,
     DECORATED_103 as _V103_DECORATED,
     DECORATED_104 as _V104_DECORATED,
+    DECORATED_102 as _V102_DECORATED,
     FUNCTIONS_0230 as _V0230_FUNCTIONS,
     FUNCTIONS_0231 as _V0231_FUNCTIONS,
     FUNCTIONS_0232 as _V0232_FUNCTIONS,
@@ -58,6 +61,7 @@ from .admission_topology_0226 import (
     FUNCTIONS_0100 as _V0100_FUNCTIONS,
     FUNCTIONS_103 as _V103_FUNCTIONS,
     FUNCTIONS_104 as _V104_FUNCTIONS,
+    FUNCTIONS_102 as _V102_FUNCTIONS,
     OPTIONAL_MODULES_0230 as _V0230_OPTIONAL_MODULES,
     OPTIONAL_MODULES_0231 as _V0231_OPTIONAL_MODULES,
     OPTIONAL_MODULES_0232 as _V0232_OPTIONAL_MODULES,
@@ -68,6 +72,7 @@ from .admission_topology_0226 import (
     OPTIONAL_MODULES_0100 as _V0100_OPTIONAL_MODULES,
     OPTIONAL_MODULES_103 as _V103_OPTIONAL_MODULES,
     OPTIONAL_MODULES_104 as _V104_OPTIONAL_MODULES,
+    OPTIONAL_MODULES_102 as _V102_OPTIONAL_MODULES,
     SOURCE_HASHES_0227 as _V0227_SOURCE_HASHES,
     SOURCE_HASHES_0230 as _V0230_SOURCE_HASHES,
     SOURCE_HASHES_0231 as _V0231_SOURCE_HASHES,
@@ -85,6 +90,7 @@ from .admission_topology_0226 import (
     SYNC_DECORATED_0102 as _V0102_SYNC_DECORATED,
     SOURCE_HASHES_103 as _V103_SOURCE_HASHES,
     SOURCE_HASHES_104 as _V104_SOURCE_HASHES,
+    SOURCE_HASHES_102 as _V102_SOURCE_HASHES,
 )
 
 # Public provenance names for pinned-source contract tests.
@@ -161,6 +167,8 @@ SOURCE_COHORTS += (_V0102_CORE_HASHES,)
 SOURCE_COHORTS += (_V103_CORE_HASHES,)
 # v1.0.4 keeps the same admission ownership and loaded bindings.
 SOURCE_COHORTS += (_V104_CORE_HASHES,)
+# v1.0.2 predates the v1.0.3 config migration but keeps the admission topology.
+SOURCE_COHORTS += (_V102_CORE_HASHES,)
 
 Finish = Callable[[Any, bool], Awaitable[None]]
 
@@ -202,10 +210,35 @@ def _compiled_code(code: CodeType, name: str, owner: str | None = None) -> CodeT
     ]
     if len(found) != 1:
         # Drop typing-only overload stubs; two real bodies stay ambiguous.
-        found = [v for v in found if v.co_names or v.co_consts not in ((None,), ())]
+        found = [v for v in found if not _is_overload_stub_code(v)]
     if len(found) != 1:
         raise StopIteration(name)
     return found[0]
+
+
+def _is_overload_stub_code(code: CodeType) -> bool:
+    """True for a ``...``/``return None`` typing stub, not a concrete body."""
+    ignored = {"RESUME", "CACHE", "NOP", "EXTENDED_ARG", "COPY_FREE_VARS", "MAKE_CELL"}
+    instructions = [
+        instruction for instruction in dis.get_instructions(code)
+        if instruction.opname not in ignored
+    ]
+    if (
+        len(instructions) >= 2
+        and instructions[0].opname == "LOAD_CONST"
+        and instructions[0].argval is Ellipsis
+        and instructions[1].opname == "POP_TOP"
+    ):
+        instructions = instructions[2:]
+    if len(instructions) == 1:
+        instruction = instructions[0]
+        return instruction.opname == "RETURN_CONST" and instruction.argval is None
+    return (
+        len(instructions) == 2
+        and instructions[0].opname == "LOAD_CONST"
+        and instructions[0].argval is None
+        and instructions[1].opname == "RETURN_VALUE"
+    )
 
 
 def _original(function: Any) -> Any:
@@ -411,6 +444,15 @@ def _verified() -> tuple[ModuleType, ModuleType] | None:
             functions=_V104_FUNCTIONS,
             decorated=_V104_DECORATED,
             optional_modules=_V104_OPTIONAL_MODULES,
+        ):
+            return None
+    elif _V102_CORE_HASHES in cohorts:
+        from .admission_topology_0226 import verified
+        if root is None or not verified(
+            root, modules[0], modules[1], _V102_SOURCE_HASHES,
+            functions=_V102_FUNCTIONS,
+            decorated=_V102_DECORATED,
+            optional_modules=_V102_OPTIONAL_MODULES,
         ):
             return None
     return modules[0], modules[1]

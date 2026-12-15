@@ -1,5 +1,10 @@
 # Changelog
 
+## V5.0.36
+
+- Support the official Hermes v1.0.4 source for installation and card delivery. Modified source still requires verification. ([#582](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/582))
+
+
 ## V5.0.35
 
 - Support the official Hermes v1.0.3 source for installation and card delivery. Modified source still requires verification. ([#578](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/578))

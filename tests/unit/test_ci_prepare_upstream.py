@@ -1,4 +1,5 @@
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -143,6 +144,44 @@ class TestCIPrepareUpstream(unittest.TestCase):
             prepare_mod.prepare_upstream_worktrees(manifest, self.target_root, self.cache_dir, str(remote))
         self.assertFalse((self.target_root / ".upstream/001").exists())
 
+    def test_tag_fetch_does_not_follow_incidental_annotated_tag_on_same_commit(self):
+        remote, [commit] = self._create_remote_repo(count=1)
+        official_tag = "v1.0.4"
+        incidental_tag = "canary.20261214T150348Z-v1.0.4"
+        for tag, tagged_at in (
+            (official_tag, "2026-12-13T00:00:00Z"),
+            (incidental_tag, "2026-12-14T15:03:48Z"),
+        ):
+            environment = os.environ.copy()
+            environment["GIT_COMMITTER_DATE"] = tagged_at
+            environment["GIT_COMMITTER_NAME"] = "Tester"
+            environment["GIT_COMMITTER_EMAIL"] = "tester@example.com"
+            subprocess.run(
+                ["git", "-C", remote, "tag", "-a", tag, "-m", f"{tag} annotated test tag", commit],
+                check=True,
+                capture_output=True,
+                text=True,
+                env=environment,
+            )
+        entries = [{"name": "official", "ref": commit, "path": ".upstream/104", "tag": official_tag}]
+        prepare_mod.prepare_upstream_worktrees(entries, self.target_root, self.cache_dir, remote_url=remote)
+        worktree = self.target_root / ".upstream/104"
+
+        def git(*arguments):
+            return subprocess.run(
+                ["git", "-C", str(worktree), *arguments],
+                check=True,
+                capture_output=True,
+                text=True,
+            ).stdout.strip()
+
+        self.assertEqual(git("tag", "--list").splitlines(), [official_tag])
+        self.assertEqual(git("describe", "--tags", "--abbrev=0"), official_tag)
+        self.assertEqual(git("rev-parse", "--verify", f"refs/tags/{official_tag}^{{commit}}"), commit)
+        self.assertEqual(git("rev-parse", "HEAD"), commit)
+        self.assertEqual(git("rev-parse", "--is-inside-work-tree"), "true")
+        self.assertEqual(git("rev-parse", "--abbrev-ref", "HEAD"), "HEAD")
+
     def test_successful_fetch_and_detached_worktrees_with_duplicate_pins(self):
         remote, commits = self._create_remote_repo(count=3)
         entries = []
@@ -182,7 +221,8 @@ class TestCIPrepareUpstream(unittest.TestCase):
         manifest_file = ROOT / "tools/upstream_fixtures.json"
         self.assertTrue(manifest_file.exists())
         manifest = json.loads(manifest_file.read_text(encoding="utf-8"))
-        self.assertEqual(len(manifest), 28)
+        self.assertEqual(len(manifest), 29)
+        self.assertEqual(next(e["ref"] for e in manifest if e["path"] == ".upstream/104"), "3158e0779add50282a6fa69e16e4eb2a26a9a623")
         self.assertEqual(next(e["ref"] for e in manifest if e["path"] == ".upstream/103"), "0d1146454c1f98757ec420f14ab480c29dc8367e")
         self.assertEqual(next(e["ref"] for e in manifest if e["path"] == ".upstream/0236"), "a6d60eda2aa6d0bf59189a79647ca8e35600a141")
         self.assertEqual(

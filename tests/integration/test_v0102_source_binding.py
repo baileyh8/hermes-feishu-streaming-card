@@ -118,7 +118,9 @@ def test_v0102_cohort_tables_and_function_lists_bind_the_pinned_sources():
     root = pinned_v0102_root()
     assert any(cohort is topology.CORE_HASHES_0102 for cohort in admission_completion.SOURCE_COHORTS)
     assert topology.SOURCE_HASHES_0102 in topology.TOPOLOGY_HASHES
-    assert len(topology.SOURCE_HASHES_0102) == len(topology.SOURCE_HASHES_0236)
+    # v1.0.2 keeps the v0.23.6 closure and adds the approval transport peer,
+    # which upstream's v5.0.36 pm-102 cohort pins as an optional module.
+    assert len(topology.SOURCE_HASHES_0102) == len(topology.SOURCE_HASHES_0236) + 1
     # The Base extraction seam body still hashes to the 0232 footer_caption
     # variant in v1.0.2, so admission_extraction needs no new anchor.
     base_text = (root / "gateway/platforms/base.py").read_text(encoding="utf-8")
@@ -127,9 +129,20 @@ def test_v0102_cohort_tables_and_function_lists_bind_the_pinned_sources():
     assert seam_remove(patched) == base_text
     assert seam_apply(seam_remove(base_text)) == patched
 
-    # Every registered function exists exactly once in the pinned sources;
-    # v1.0.x's @overload stubs around _record keep that name out of the list.
-    assert "_record" not in topology.FUNCTIONS_0102["persistence.sqlite.authority.admissions"]
+    # Every registered function resolves to exactly one implementation in the
+    # pinned sources. v1.0.x declares _record three times under @overload
+    # before the real body, so ``...`` stubs do not count as implementations.
+    def implementations(nodes):
+        return [
+            node for node in nodes
+            if not (
+                len(node.body) == 1
+                and isinstance(node.body[0], ast.Expr)
+                and isinstance(node.body[0].value, ast.Constant)
+                and node.body[0].value.value is Ellipsis
+            )
+        ]
+
     for module, qualified_names in topology.FUNCTIONS_0102.items():
         tree = ast.parse((root / (module.replace(".", "/") + ".py")).read_text(encoding="utf-8"))
         for qualified in qualified_names:
@@ -143,7 +156,7 @@ def test_v0102_cohort_tables_and_function_lists_bind_the_pinned_sources():
                 n for n in ast.walk(scopes[0])
                 if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name == name
             ]
-            assert len(nodes) == 1, (module, qualified)
+            assert len(implementations(nodes)) == 1, (module, qualified)
 
 
 def test_v0102_admission_rejects_per_file_hash_drift(tmp_path):
