@@ -103,6 +103,7 @@ def test_every_writer_family_has_a_launch_source_contract():
         "hermes_cli/stdio.py",
         "hermes_cli/venv_sync.py",
     }
+    extra["pm-101"] = extra["pm-0236"]
     for family, sources in planner.LAUNCH_SOURCES.items():
         assert base <= set(sources), family
         assert set(sources) - base == extra.get(family, set()), family
