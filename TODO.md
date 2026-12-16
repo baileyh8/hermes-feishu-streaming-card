@@ -1,5 +1,10 @@
 # Hermes Feishu Streaming Card — 主线任务清单
 
+## V5.0.38
+
+- Support the official Hermes v1.0.1 source for installation and card delivery. Modified source still requires verification. ([#588](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/588))
+
+
 ## V5.0.37
 
 - Support the official Hermes v1.0.2 source for installation and card delivery. Modified source still requires verification. ([#586](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/586))
