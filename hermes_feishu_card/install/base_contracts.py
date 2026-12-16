@@ -402,8 +402,8 @@ def _is_exact_prefetched_process_wrapper(background: ast.AsyncFunctionDef) -> bo
     ):
         return False
     expected_context = ast.parse(
-        "prefetched_delivery_scopes(self, event)"
-    ).body[0].value
+        "prefetched_delivery_scopes(self, event)", mode="eval"
+    ).body
     return (
         ast.dump(guarded.items[0].context_expr) == ast.dump(expected_context)
         and len(guarded.body) == 1

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import __future__
 import asyncio
 import ast
 import base64
@@ -2774,6 +2775,8 @@ def _is_exact_prefetched_process_wrapper(method: Any) -> bool:
     except (OSError, TypeError, IndentationError, SyntaxError):
         return True
     functions = [node for node in tree.body if isinstance(node, ast.AsyncFunctionDef)]
+    if not functions:
+        return True
     if len(functions) != 1 or functions[0].name != "_process_message_background":
         return False
     wrapper = functions[0]
@@ -2808,7 +2811,9 @@ def _is_exact_prefetched_process_wrapper(method: Any) -> bool:
         or guarded.items[0].optional_vars is not None
     ):
         return False
-    expected_context = ast.parse("prefetched_delivery_scopes(self, event)").body[0].value
+    expected_context = ast.parse(
+        "prefetched_delivery_scopes(self, event)", mode="eval"
+    ).body
     return (
         ast.dump(guarded.items[0].context_expr) == ast.dump(expected_context)
         and len(guarded.body) == 1
@@ -2832,6 +2837,8 @@ def _is_exact_direct_process_wrapper(method: Any) -> bool:
     except (OSError, TypeError, IndentationError, SyntaxError):
         return True
     functions = [node for node in tree.body if isinstance(node, ast.AsyncFunctionDef)]
+    if not functions:
+        return True
     if len(functions) != 1 or functions[0].name != "_process_message_background":
         return False
     wrapper = functions[0]
@@ -2937,7 +2944,7 @@ def _code_shape(code: CodeType) -> tuple[Any, ...]:
         code.co_kwonlyargcount,
         code.co_nlocals,
         code.co_stacksize,
-        code.co_flags,
+        code.co_flags & ~__future__.annotations.compiler_flag,
         tuple(code.co_names),
         tuple(code.co_varnames),
         tuple(code.co_freevars),
