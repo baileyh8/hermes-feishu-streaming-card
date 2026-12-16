@@ -624,9 +624,82 @@ EXPECTED_RENDERED_HASHES_102: dict[str, str] = {
     'gateway/run_turn_runner.py': '88fa16c5566b2e83178bee118e31aef56fca184c79163a286e86f32d66496857',
 }
 EXPECTED_RENDERED_HASHES_101: dict[str, str] = dict(EXPECTED_RENDERED_HASHES_102)
+
+# v1.0.0 (2e0157dd930767521e3f9ed1a7f61a7b59a0576d) keeps the v0.23.6
+# admission/settlement topology and Persistence owners while updating the
+# exact Gateway/Persistence source bytes for the released semantic-version line.
+SOURCE_HASHES_100 = {
+    'gateway.platforms.base': '3332b367ea002477a6a99ffb6d29ba921f70d552466f1dd8d180b1c7df3676b5',
+    'gateway.platforms.event': '438a4fbb8066a1d330eabddb0113ed22830c9fb9c262bacb6cec94a6a94ef929',
+    'gateway.session_ingress': '3a1621e61a215c777ac1bf4a8d54247cd3417825948c29375e5bd13d7961febd',
+    'gateway.session_authority': '4efde6bea171e482ddc47f9a4d7b0a25d9265e3158ff6fda0437427d80e3d568',
+    'gateway.session_producer_lifecycle': '336b0cb4978129be591851e8524e53b948c6ffdffd66d9eb6fc4a1e0cec7cf56',
+    'gateway.platforms.base_post_delivery': '7e1865ef9484c3ad863f214ad07491fd468958d15e7a4ba58d6f1752dcf897df',
+    'gateway.run_turn_followup_ack': 'f45f7b93d091ecb57f30d80e18d08bca0aa7aae92a7bb796ae9ce4b499852283',
+    'gateway.session_settlement_recovery': '318ac45609a1a963f80f4f1426001e5631fed4bf873d9f2e7053b05b78d0d5d5',
+    'gateway.session_runtime_workers': '16db3f78cae20f5901f2e87e9c76e31311b78f28d653a33972d2878291ba2ba5',
+    'gateway.session_results': '33d3987ad93c0ed7c71be37d91cb9a9edd1393324048c392b76b4a6c9db04a5e',
+    'gateway.session_queued_controls': '1421784a60ae489b699e503ada70bbfc5d7450a6a079cb9b920ad249cc359b4c',
+    'gateway.session_ingress_media': '27684d993c6f82ef3417201fc9a910265535067a8cfbbf9f4c7e678955ee2016',
+    'gateway.session_retirement': '6fd39433411f2e5c481c7725e4a40cb8e251644d041f48616b0cdd6f2bb8a943',
+    'gateway.session_contract': 'ed7281cf09315fdfca9bd9af0fd8ba3b212dfe0a4365e398f42c0406d755a168',
+    'gateway.bot_loop_guard': '356fd5a990500fe8f409becaeb95e3152be952fddf9c533949ab57d3307bdc49',
+    'gateway.bot_peer_notices': '671e75da3ff3c6fb8af43f9cfa4b4ec8c67f8e3fe605f6b4b7b888481897b9d6',
+    'gateway.authz_mixin': '33293fb048bf3e93943bb4cbcfa7150c9c85dd86d6f4dc27ea189e6b40d7c685',
+    'gateway.run_turn_persistence': 'f00433aa301bcbd339caddaac41fdf38b2f425dab42625283f1617e235f75a11',
+    'gateway.run_turn': 'd698e48391059920cb599042853f5bdb0255a37d74e1950fb7364543ace48b41',
+    'gateway.run': '825c53326609888e3ab82839f9b5e86853e7d0be75dcdba6dac0572ee65502d1',
+    'gateway.run_background': '57bff0906f115c9694c48db16647b273b30c599968e6ee03bd82d09ffabc4a3d',
+    'gateway.run_turn_prepare': '5fa11c7dddf007a9efcc6302c08be51a6842a7f1cee935d9aa0b3aa523bb26f7',
+    'gateway.run_turn_hygiene': '249444b2657e46e7c742e21b190888d83092c24eb87654ef6c4e90e892ae7040',
+    'gateway.run_turn_progress': '543085ccf5ef2c677c1af626cbb4bb66d576d3df3122f986f7f7897af20e5a9b',
+    'gateway.run_turn_runner': 'f75927e9dd27978c7d7e25a807a80405f4d689449ee284aedd0b0b2264210bf7',
+    'gateway.run_inbound': '7c700efd7c779bcdced0174277de8544dad5d798b3c941c2da9e693dc9c2407f',
+    'gateway.run_busy': '7215e7ff1019035ca7aa40c32b68a3ace012bb9e13f580b76aee8aa5940a549c',
+    'gateway.run_startup': 'a9ea477c38fcba676667527633035164e5e70927a304af62f0e167972100374e',
+    'gateway.run_notifications': 'b63ed426d14f80adb9ae4c8894f7ea52c251e41e3e176b85ed5ca32af8525fdd',
+    'cron.scheduler': '50c996b71711af574f8281e305f2b48f0e2ccb020d4258a8df9d63587d0b60fc',
+    'cron.scheduler_delivery': '99b75912edf84ac9dfdf08d352dec3a2736ef9c29d7faa759efa1f2cefd8c7eb',
+    'agent.runtime_scope': 'be0628c2ce77d79301b0225a9b79f1270f756e7ac7421a41dec9ad7cb7d9c80c',
+    'gateway.platforms.base_delivery_ledger': '8c8aefe86a6ec3bc05f77136f26bfb2b3d6f82cf7d533777e9ea5da26e6bdee0',
+    'gateway.platforms.base_session_command': 'd59c102b32fc1d3bdca74487496f96e7af6b52ff6ec05e4652aff714115bff33',
+    'gateway.session_persistence': 'f2b90d44a8d361874f9c22a0ca5c9af8d9e89e96f64c282f88758bf1a7485c46',
+    'persistence_assembly': '94cddc7bc09e1d56d460b42301d40185bb0c4282820feee277e55791e8590c05',
+    'persistence.core.context': '45b4c51124f4af2482cf36aa24e432b4de07dc4e10480ea71f187206a450d183',
+    'persistence.authority.admissions': '0020cb9ee7a0dce57a089652b9bd1fdb33eddf7cf9f312434082f3df6d53a11b',
+    'persistence.authority.runtime': '1b0789ff73c3f32a8548af5a94191a466d02fdd2b9d6d84893edf6a3696fd1a3',
+    'persistence.sqlite._backend': '1377178c2ababc2042c5b87bcec463f4e451715de121100c2c8dfcbd747b98fd',
+    'persistence.sqlite.authority.admissions': 'a7093752ad760a22c5951504040a6280033536a6a2ce0ef15aa89b584031f113',
+    'persistence.sqlite.authority.runtime': 'b1e49ed81575da2e132fc182f72ceb734702f29f5a3065eccc9e678dc33fe879',
+    'persistence.sqlite.authority._admission_store': '20a332b90a96a5615fa47b891d43a4458d82df318ee332dfa5b38be4fd352934',
+    'persistence.sqlite.authority._runtime': '507eca4e0167bd20337cb370bc4d273ab881dd26a876dbb40399d28b468c37be',
+    'persistence.sqlite.authority._runtime_ends': '4fa895709a3a8fd5b63e601b15443c78cfc40e9716f78526f4e5151dc494cae0',
+    'persistence.authority.vocabulary': 'd744840c65b955cb117182a5abbc57bbe8e6211dd75aae40aadf27ad07fea328',
+    'gateway.session_automation': 'bdd155d44c9f7d71ce10d81b06256075cd833b83b81438c4694517622f75f5cf',
+    'gateway.session_envelope': 'f60a08b4073a9718f577c4f6b782f90b5ee5fc9c4635a060b80f80ef4527599d',
+}
+CORE_HASHES_100 = {name: SOURCE_HASHES_100[name] for name in (
+    "gateway.session_ingress", "gateway.session_authority")}
+EXPECTED_RENDERED_HASHES_100 = {
+    **EXPECTED_RENDERED_HASHES_0236,
+    'cron/scheduler.py': '50c996b71711af574f8281e305f2b48f0e2ccb020d4258a8df9d63587d0b60fc',
+    'cron/scheduler_delivery.py': 'e22b67994d5ac07c04614ebf283f4f205b28d99dab617533708cda66f713e675',
+    'gateway/platforms/base.py': '2f2aac9f36eb291bdb930ffe42f3bda7bba88d51b262d5fa5c764d71862ea721',
+    'gateway/run.py': '825c53326609888e3ab82839f9b5e86853e7d0be75dcdba6dac0572ee65502d1',
+    'gateway/run_busy.py': '6d074883ea474ef44368b5958ea77c6aa021fc85870b1ad593a952272dd718e3',
+    'gateway/run_inbound.py': '0ae02311ba0c0e56a7be1cfc0b54888a82a27a2b430c4a1e39b1917dbb780ca0',
+    'gateway/run_notifications.py': '01b992e5ad95f586d293d7f2820f0177e10ec27f168b1a997a069645aa61029b',
+    'gateway/run_startup.py': 'd126b5bf671a06f7e3d7a2e20190d9b578abbe86e6c4cf5e04d4698ba74f1f2a',
+    'gateway/run_turn.py': '32833c0b32f61d1ddc0f65629d1c56cfc061e281a00006d67b49b447488618b1',
+    'gateway/run_turn_hygiene.py': '249444b2657e46e7c742e21b190888d83092c24eb87654ef6c4e90e892ae7040',
+    'gateway/run_turn_prepare.py': '5fa11c7dddf007a9efcc6302c08be51a6842a7f1cee935d9aa0b3aa523bb26f7',
+    'gateway/run_turn_runner.py': 'c900c4c11f2d11dec8fc3a6335b50a63bc137a9427e029544c73faf102eb8a5e',
+}
+
 TOPOLOGY_HASHES = (SOURCE_HASHES, SOURCE_HASHES_0227, SOURCE_HASHES_0230,
                    SOURCE_HASHES_0231, SOURCE_HASHES_0232, SOURCE_HASHES_0233,
                    SOURCE_HASHES_0234, SOURCE_HASHES_0235, SOURCE_HASHES_0236,
+                   SOURCE_HASHES_100,
                    SOURCE_HASHES_103, SOURCE_HASHES_104, SOURCE_HASHES_101, SOURCE_HASHES_102)
 _FUNCTIONS = {
     "gateway.platforms.base": ("_split_post_delivery_entry",
@@ -854,6 +927,10 @@ FUNCTIONS_101 = FUNCTIONS_102
 DECORATED_101 = DECORATED_102
 SYNC_DECORATED_101 = SYNC_DECORATED_102
 OPTIONAL_MODULES_101 = OPTIONAL_MODULES_102
+FUNCTIONS_100 = {**FUNCTIONS_0236, "gateway.run_turn_progress": ()}
+DECORATED_100 = DECORATED_0236
+SYNC_DECORATED_100 = SYNC_DECORATED_0236
+OPTIONAL_MODULES_100 = OPTIONAL_MODULES_0236 | frozenset({"gateway.run_turn_progress"})
 
 
 _MISSING_DEFAULT = object()
@@ -977,7 +1054,7 @@ def _read_023_set_sources(
                 peer_sources = None
                 if name == "gateway.platforms.base" and source_hashes in (
                     SOURCE_HASHES_0232, SOURCE_HASHES_0233, SOURCE_HASHES_0234,
-                    SOURCE_HASHES_0235, SOURCE_HASHES_0236, SOURCE_HASHES_103,
+                    SOURCE_HASHES_0235, SOURCE_HASHES_0236, SOURCE_HASHES_100, SOURCE_HASHES_103,
                     SOURCE_HASHES_104,
                     SOURCE_HASHES_102,
                     SOURCE_HASHES_101,
@@ -1127,6 +1204,14 @@ def _is_overload_stub(node: ast.AST) -> bool:
     return False
 
 
+def source_bytes_100(
+    root: Path,
+) -> tuple[dict[str, bytes], dict[str, bytes]] | None:
+    return _read_023_set_sources(
+        root, SOURCE_HASHES_100, (EXPECTED_RENDERED_HASHES_100,),
+    )
+
+
 def _function_node(source: bytes | str, qualified: str) -> ast.FunctionDef | ast.AsyncFunctionDef | None:
     text = source.decode("utf-8") if isinstance(source, bytes) else source
     key = (sha256(text.encode("utf-8")).hexdigest(), qualified)
@@ -1265,6 +1350,9 @@ def source_bytes(
     if expected == SOURCE_HASHES_102:
         pair = source_bytes_102(root)
         return None if pair is None else pair[0]
+    if expected == SOURCE_HASHES_100:
+        pair = source_bytes_100(root)
+        return None if pair is None else pair[0]
     try:
         result = {}
         for name, digest in (expected or SOURCE_HASHES).items():
@@ -1382,6 +1470,11 @@ def verified(
         if pair is None:
             return False
         sources, code_sources = pair
+    elif expected == SOURCE_HASHES_100:
+        pair = source_bytes_100(root)
+        if pair is None:
+            return False
+        sources, code_sources = pair
     else:
         legacy_sources = source_bytes(root, expected)
         if legacy_sources is None:
@@ -1402,6 +1495,7 @@ def verified(
         else SYNC_DECORATED_104 if expected == SOURCE_HASHES_104
         else SYNC_DECORATED_101 if expected == SOURCE_HASHES_101
         else SYNC_DECORATED_102 if expected == SOURCE_HASHES_102
+        else SYNC_DECORATED_100 if expected == SOURCE_HASHES_100
         else frozenset()
     )
     modules = {"gateway.session_ingress": ingress, "gateway.session_authority": authority}
@@ -1458,7 +1552,7 @@ def verified(
         if expected in (
             SOURCE_HASHES_0230, SOURCE_HASHES_0231, SOURCE_HASHES_0232,
             SOURCE_HASHES_0233, SOURCE_HASHES_0234, SOURCE_HASHES_0235,
-            SOURCE_HASHES_0236, SOURCE_HASHES_104, SOURCE_HASHES_101, SOURCE_HASHES_102,
+            SOURCE_HASHES_0236, SOURCE_HASHES_100, SOURCE_HASHES_104, SOURCE_HASHES_101, SOURCE_HASHES_102,
         ):
             settlement = modules.get("gateway.session_settlement_recovery")
             workers = modules.get("gateway.session_runtime_workers")
@@ -1506,7 +1600,7 @@ def verified(
                     return False
         if expected in (
             SOURCE_HASHES_0233, SOURCE_HASHES_0234, SOURCE_HASHES_0235,
-            SOURCE_HASHES_0236, SOURCE_HASHES_104, SOURCE_HASHES_101, SOURCE_HASHES_102,
+            SOURCE_HASHES_0236, SOURCE_HASHES_100, SOURCE_HASHES_104, SOURCE_HASHES_101, SOURCE_HASHES_102,
         ):
             persistence_mod = modules.get("gateway.session_persistence")
             if persistence_mod is None:
@@ -1552,7 +1646,7 @@ def verified(
                     and getattr(sqlite_runtime_mod, "_runtime_ends", None) is not sqlite_ends_mod):
                 return False
             if expected in (
-                SOURCE_HASHES_0234, SOURCE_HASHES_0235, SOURCE_HASHES_0236,
+                SOURCE_HASHES_0234, SOURCE_HASHES_0235, SOURCE_HASHES_0236, SOURCE_HASHES_100,
                 SOURCE_HASHES_104, SOURCE_HASHES_101, SOURCE_HASHES_102,
             ):
                 vocabulary_mod = modules.get("persistence.authority.vocabulary")
