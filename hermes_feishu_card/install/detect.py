@@ -259,6 +259,16 @@ def detect_hermes(root: str | Path) -> HermesDetection:
                 base_contents = originals["gateway/platforms/base.py"].decode("utf-8")
             except (OSError, ValueError, UnicodeError, KeyError):
                 return result(False, "decomposed ownership cannot be verified")
+    if parsed_version == (1, 0, 0):
+        from ..admission_topology_0226 import SOURCE_HASHES_100
+
+        progress = peer_sources.get("gateway/run_turn_progress.py")
+        if (
+            progress is None
+            or sha256(progress.encode("utf-8")).hexdigest()
+            != SOURCE_HASHES_100["gateway.run_turn_progress"]
+        ):
+            return result(False, "gateway/run_turn_progress.py does not match v1.0.0 contract")
     verified_ledger_signals = _has_exact_delivery_ledger_signals(
         base_contents, *peer_sources.values()
     )
@@ -405,6 +415,7 @@ def _detect_admission_completion(root: Path, base: str) -> tuple[bool, str] | No
         CORE_HASHES_104,
         CORE_HASHES_101,
         CORE_HASHES_102,
+        CORE_HASHES_100,
         SOURCE_HASHES_0227,
         SOURCE_HASHES_0230,
         SOURCE_HASHES_0231,
@@ -416,6 +427,7 @@ def _detect_admission_completion(root: Path, base: str) -> tuple[bool, str] | No
         SOURCE_HASHES_103,
         SOURCE_HASHES_104,
         SOURCE_HASHES_102,
+        SOURCE_HASHES_100,
         source_bytes,
         source_bytes_101,
     )
@@ -444,6 +456,8 @@ def _detect_admission_completion(root: Path, base: str) -> tuple[bool, str] | No
     if hashes == CORE_HASHES_101 and source_bytes_101(root) is None:
         return False, "unsupported-source"
     if hashes == CORE_HASHES_102 and source_bytes(root, SOURCE_HASHES_102) is None:
+        return False, "unsupported-source"
+    if hashes == CORE_HASHES_100 and source_bytes(root, SOURCE_HASHES_100) is None:
         return False, "unsupported-source"
     return True, "verified-source-cohort"
 

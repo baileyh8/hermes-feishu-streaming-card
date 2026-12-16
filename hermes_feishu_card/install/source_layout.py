@@ -29,6 +29,7 @@ DECOMPOSED_SOURCE_TARGETS = (
 DECOMPOSED_PEER_SOURCES = (
     "gateway/run_turn_setup_guard.py",
     "gateway/run_turn_runner_approval_transport.py",
+    "gateway/run_turn_progress.py",
     "gateway/platforms/base_delivery_ledger.py",
     "gateway/platforms/base_session_command.py",
 )

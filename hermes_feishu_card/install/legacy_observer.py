@@ -27,7 +27,7 @@ PROTOCOL = "hfc-legacy-observer-v1"
 ADOPTION_PROTOCOL = "hfc-legacy-observer-v2"
 RESTORE_PROTOCOL = "hfc-plugin-config-restore-v1"
 PM_POST_ENABLE_FAMILIES = frozenset((
-    "pm-0232", "pm-0233", "pm-0234", "pm-0235", "pm-0236", "pm-101",
+    "pm-0232", "pm-0233", "pm-0234", "pm-0235", "pm-0236", "pm-100", "pm-101",
 ))
 
 

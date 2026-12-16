@@ -887,6 +887,10 @@
       "install",
       "install_transactions"
     ],
+    "hermes_feishu_card/install/_writer_100.py": [
+      "install",
+      "install_transactions"
+    ],
     "tests/fixtures/hermes_v0230_writer_family.json": [
       "upstream"
     ],

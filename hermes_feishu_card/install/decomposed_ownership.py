@@ -275,4 +275,3 @@ def _inspect(root: Path, *, render_hooks: bool = True) -> tuple[dict[str, bytes 
         for target, raw in rendered.items())
     return snapshot, originals, rendered, "owned_incomplete" if clean_targets or renderer_changed else "installed"
 
-
