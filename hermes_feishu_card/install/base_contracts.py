@@ -345,16 +345,91 @@ def _find_exact_base_process_method(tree: ast.Module) -> ast.AsyncFunctionDef:
     ]
     if len(classes) != 1:
         raise ValueError("could not find safe BasePlatformAdapter contract")
-    for candidate in ("_process_message_in_task", "_process_message_background"):
-        methods = [
-            node
-            for node in classes[0].body
-            if isinstance(node, ast.AsyncFunctionDef)
-            and node.name == candidate
-        ]
-        if len(methods) == 1:
-            return methods[0]
-    raise ValueError("could not find safe BasePlatformAdapter contract")
+    background = [
+        node
+        for node in classes[0].body
+        if isinstance(node, ast.AsyncFunctionDef)
+        and node.name == "_process_message_background"
+    ]
+    in_task = [
+        node
+        for node in classes[0].body
+        if isinstance(node, ast.AsyncFunctionDef)
+        and node.name == "_process_message_in_task"
+    ]
+    if not in_task:
+        if len(background) == 1:
+            return background[0]
+        raise ValueError("could not find safe BasePlatformAdapter contract")
+    if (
+        len(in_task) != 1
+        or len(background) != 1
+        or not (
+            _is_exact_prefetched_process_wrapper(background[0])
+            or _is_exact_direct_process_wrapper(background[0])
+        )
+    ):
+        raise ValueError("could not find safe BasePlatformAdapter contract")
+    return in_task[0]
+
+
+def _is_exact_prefetched_process_wrapper(background: ast.AsyncFunctionDef) -> bool:
+    """v1.0.1 defers profile prefetch to the background wrapper."""
+    args = background.args
+    if (
+        tuple(arg.arg for arg in (*args.posonlyargs, *args.args))
+        != ("self", "event", "session_key")
+        or args.kwonlyargs
+        or args.vararg is not None
+        or args.kwarg is not None
+    ):
+        return False
+    statements = _executable_statements(background)
+    if len(statements) != 2:
+        return False
+    imported, guarded = statements
+    expected_import = ast.parse(
+        "from gateway.profile_scope_prefetch import prefetched_delivery_scopes"
+    ).body[0]
+    expected_await = ast.parse(
+        "await self._process_message_in_task(event, session_key)"
+    ).body[0]
+    if (
+        ast.dump(imported) != ast.dump(expected_import)
+        or not isinstance(guarded, ast.AsyncWith)
+        or len(guarded.items) != 1
+        or guarded.items[0].optional_vars is not None
+    ):
+        return False
+    expected_context = ast.parse(
+        "prefetched_delivery_scopes(self, event)", mode="eval"
+    ).body
+    return (
+        ast.dump(guarded.items[0].context_expr) == ast.dump(expected_context)
+        and len(guarded.body) == 1
+        and ast.dump(guarded.body[0]) == ast.dump(expected_await)
+    )
+
+
+def _is_exact_direct_process_wrapper(background: ast.AsyncFunctionDef) -> bool:
+    """v1.0.3 keeps the split body without the v1.0.1 prefetch wrapper."""
+    args = background.args
+    if (
+        tuple(arg.arg for arg in (*args.posonlyargs, *args.args))
+        != ("self", "event", "session_key")
+        or args.kwonlyargs
+        or args.vararg is not None
+        or args.kwarg is not None
+    ):
+        return False
+    statements = _executable_statements(background)
+    if len(statements) != 1:
+        return False
+    expected = (
+        ast.parse("await self._process_message_in_task(event, session_key)").body[0],
+        ast.parse("return await self._process_message_in_task(event, session_key)").body[0],
+    )
+    return any(ast.dump(statements[0]) == ast.dump(statement) for statement in expected)
 
 
 def _has_decomposed_base(tree: ast.Module) -> bool:

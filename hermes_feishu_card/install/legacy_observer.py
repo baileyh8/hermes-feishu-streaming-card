@@ -26,6 +26,9 @@ MARKER = ".hermes_feishu_card_observer.json"
 PROTOCOL = "hfc-legacy-observer-v1"
 ADOPTION_PROTOCOL = "hfc-legacy-observer-v2"
 RESTORE_PROTOCOL = "hfc-plugin-config-restore-v1"
+PM_POST_ENABLE_FAMILIES = frozenset((
+    "pm-0232", "pm-0233", "pm-0234", "pm-0235", "pm-0236", "pm-101",
+))
 
 
 class ObserverConfigChanged(ValueError):
@@ -383,7 +386,7 @@ def _pm_post_enable_binding(
     from .runtime_python import pm_managed_runtime_python
 
     if (type(registration) is not pm_dependency.Registration
-            or registration.source_family not in ("pm-0232", "pm-0233", "pm-0234", "pm-0235", "pm-0236")
+            or registration.source_family not in PM_POST_ENABLE_FAMILIES
             or registration.root != binding.checkout_root
             or registration.home != binding.hermes_home
             or registration.member != binding.hermes_home / "plugins" / pm_dependency.NAME

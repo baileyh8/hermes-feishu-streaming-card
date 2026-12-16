@@ -1,12 +1,16 @@
 from __future__ import annotations
 
+import __future__
 import asyncio
+import ast
 import base64
 from collections import OrderedDict
 import copy
 from contextvars import ContextVar
 from dataclasses import dataclass, replace
 from datetime import datetime
+import dis
+import functools
 from hashlib import sha256
 from http.client import IncompleteRead, RemoteDisconnected
 from ipaddress import ip_address
@@ -22,6 +26,7 @@ import re
 import secrets
 import sys
 from types import CodeType, SimpleNamespace
+import textwrap
 import threading
 import time
 from typing import Any, Callable, Optional
@@ -2638,9 +2643,7 @@ def _exact_base_delivery_hook_available() -> bool:
     try:
         from gateway.platforms.base import BasePlatformAdapter
 
-        method = getattr(BasePlatformAdapter, "_process_message_background", None)
-        code = getattr(method, "__code__", None)
-        names = set(getattr(code, "co_names", ()) or ())
+        names = _exact_base_process_names(BasePlatformAdapter)
         if {"prepare_exact_base_final_delivery", "finalize_exact_base_no_text"}.issubset(names):
             return True
         decomposed_names = {
@@ -2649,12 +2652,6 @@ def _exact_base_delivery_hook_available() -> bool:
             "_send_final_text",
         }
         decomposed = decomposed_names.issubset(names)
-        if not decomposed and "_process_message_in_task" in names:
-            task = getattr(BasePlatformAdapter, "_process_message_in_task", None)
-            task_names = set(getattr(getattr(task, "__code__", None), "co_names", ()) or ())
-            if decomposed_names.issubset(task_names):
-                names = names | task_names
-                decomposed = True
         send = getattr(BasePlatformAdapter, "_send_final_text", None)
         send_names = set(getattr(getattr(send, "__code__", None), "co_names", ()))
         if decomposed and {
@@ -2704,11 +2701,12 @@ def _exact_base_delivery_hook_available() -> bool:
                  if isinstance(code, CodeType) and code.co_name == "_send"),
                 None,
             )
+            bound = ledger.__globals__.get("ledger_bracket")
             if (
                 callback is not None
                 and {"text_content", "reply_to", "metadata"}.issubset(callback.co_freevars)
                 and {"prepare_decomposed_base_final_delivery", "_send_with_retry"}.issubset(callback.co_names)
-                and ledger.__globals__.get("ledger_bracket") is ledger_bracket
+                and bound is ledger_bracket
                 and {"_record_delivery_obligation", "_finalize_delivery_obligation"}.issubset(
                     ledger_bracket.__code__.co_names
                 )
@@ -2734,6 +2732,226 @@ def _exact_base_delivery_hook_available() -> bool:
     except Exception:
         _warn_stage_diagnostic("exception")
         return False
+
+
+def _exact_base_process_names(adapter: type) -> set[str]:
+    """Return the verified completion-hook names from Base's process body.
+
+    v0.23.x kept the body in ``_process_message_background``. v1.0.1 and v1.0.3
+    split it into a verified wrapper plus ``_process_message_in_task``; accept
+    that body only after verifying the wrapper source shape.
+    """
+    background = getattr(adapter, "_process_message_background", None)
+    background_names = set(getattr(getattr(background, "__code__", None), "co_names", ()) or ())
+    if _exact_base_hooks_present(background_names):
+        return background_names
+    in_task = getattr(adapter, "_process_message_in_task", None)
+    if in_task is None or not _is_exact_split_process_wrapper(background):
+        return background_names
+    return set(getattr(getattr(in_task, "__code__", None), "co_names", ()) or ())
+
+
+def _exact_base_hooks_present(names: set[str]) -> bool:
+    return bool(
+        names
+        & {
+            "prepare_exact_base_final_delivery",
+            "prepare_decomposed_base_final_delivery",
+            "capture_decomposed_base_context",
+            "finalize_exact_base_no_text",
+        }
+    )
+
+
+def _is_exact_prefetched_process_wrapper(method: Any) -> bool:
+    if method is None:
+        return False
+    code = getattr(method, "__code__", None)
+    if not isinstance(code, CodeType) or not _is_exact_prefetched_process_code(code):
+        return False
+    try:
+        source = textwrap.dedent(inspect.getsource(method))
+        tree = ast.parse(source)
+    except (OSError, TypeError, IndentationError, SyntaxError):
+        return True
+    functions = [node for node in tree.body if isinstance(node, ast.AsyncFunctionDef)]
+    if not functions:
+        return True
+    if len(functions) != 1 or functions[0].name != "_process_message_background":
+        return False
+    wrapper = functions[0]
+    args = wrapper.args
+    if (
+        tuple(arg.arg for arg in (*args.posonlyargs, *args.args))
+        != ("self", "event", "session_key")
+        or args.kwonlyargs
+        or args.vararg is not None
+        or args.kwarg is not None
+    ):
+        return False
+    statements = [
+        node for node in wrapper.body
+        if not (isinstance(node, ast.Expr)
+                and isinstance(node.value, ast.Constant)
+                and isinstance(node.value.value, str))
+    ]
+    if len(statements) != 2:
+        return False
+    imported, guarded = statements
+    expected_import = ast.parse(
+        "from gateway.profile_scope_prefetch import prefetched_delivery_scopes"
+    ).body[0]
+    expected_await = ast.parse(
+        "await self._process_message_in_task(event, session_key)"
+    ).body[0]
+    if (
+        ast.dump(imported) != ast.dump(expected_import)
+        or not isinstance(guarded, ast.AsyncWith)
+        or len(guarded.items) != 1
+        or guarded.items[0].optional_vars is not None
+    ):
+        return False
+    expected_context = ast.parse(
+        "prefetched_delivery_scopes(self, event)", mode="eval"
+    ).body
+    return (
+        ast.dump(guarded.items[0].context_expr) == ast.dump(expected_context)
+        and len(guarded.body) == 1
+        and ast.dump(guarded.body[0]) == ast.dump(expected_await)
+    )
+
+
+def _is_exact_split_process_wrapper(method: Any) -> bool:
+    return _is_exact_prefetched_process_wrapper(method) or _is_exact_direct_process_wrapper(method)
+
+
+def _is_exact_direct_process_wrapper(method: Any) -> bool:
+    if method is None:
+        return False
+    code = getattr(method, "__code__", None)
+    if not isinstance(code, CodeType) or not _is_exact_direct_process_code(code):
+        return False
+    try:
+        source = textwrap.dedent(inspect.getsource(method))
+        tree = ast.parse(source)
+    except (OSError, TypeError, IndentationError, SyntaxError):
+        return True
+    functions = [node for node in tree.body if isinstance(node, ast.AsyncFunctionDef)]
+    if not functions:
+        return True
+    if len(functions) != 1 or functions[0].name != "_process_message_background":
+        return False
+    wrapper = functions[0]
+    args = wrapper.args
+    if (
+        tuple(arg.arg for arg in (*args.posonlyargs, *args.args))
+        != ("self", "event", "session_key")
+        or args.kwonlyargs
+        or args.vararg is not None
+        or args.kwarg is not None
+    ):
+        return False
+    statements = [
+        node for node in wrapper.body
+        if not (isinstance(node, ast.Expr)
+                and isinstance(node.value, ast.Constant)
+                and isinstance(node.value.value, str))
+    ]
+    if len(statements) != 1:
+        return False
+    expected = (
+        ast.parse("await self._process_message_in_task(event, session_key)").body[0],
+        ast.parse("return await self._process_message_in_task(event, session_key)").body[0],
+    )
+    return any(ast.dump(statements[0]) == ast.dump(statement) for statement in expected)
+
+
+@functools.lru_cache(maxsize=1)
+def _canonical_prefetched_process_code() -> CodeType:
+    module = compile(
+        textwrap.dedent(
+            """
+            async def _process_message_background(self, event, session_key):
+                from gateway.profile_scope_prefetch import prefetched_delivery_scopes
+                async with prefetched_delivery_scopes(self, event):
+                    await self._process_message_in_task(event, session_key)
+            """
+        ),
+        "<hfc-exact-prefetched-process-wrapper>",
+        "exec",
+    )
+    return next(
+        constant
+        for constant in module.co_consts
+        if isinstance(constant, CodeType)
+        and constant.co_name == "_process_message_background"
+    )
+
+
+def _is_exact_prefetched_process_code(code: CodeType) -> bool:
+    return _code_shape(code) == _code_shape(_canonical_prefetched_process_code())
+
+
+@functools.lru_cache(maxsize=1)
+def _canonical_direct_process_codes() -> tuple[CodeType, CodeType]:
+    sources = (
+        """
+        async def _process_message_background(self, event, session_key):
+            await self._process_message_in_task(event, session_key)
+        """,
+        """
+        async def _process_message_background(self, event, session_key):
+            return await self._process_message_in_task(event, session_key)
+        """,
+    )
+    result = []
+    for index, source in enumerate(sources):
+        module = compile(
+            textwrap.dedent(source),
+            f"<hfc-exact-direct-process-wrapper-{index}>",
+            "exec",
+        )
+        result.append(
+            next(
+                constant
+                for constant in module.co_consts
+                if isinstance(constant, CodeType)
+                and constant.co_name == "_process_message_background"
+            )
+        )
+    return tuple(result)  # type: ignore[return-value]
+
+
+def _is_exact_direct_process_code(code: CodeType) -> bool:
+    actual = _code_shape(code)
+    return any(actual == _code_shape(expected) for expected in _canonical_direct_process_codes())
+
+
+def _code_shape(code: CodeType) -> tuple[Any, ...]:
+    instructions = tuple(
+        (
+            instruction.opname,
+            instruction.argval.co_name
+            if isinstance(instruction.argval, CodeType)
+            else instruction.argval,
+        )
+        for instruction in dis.get_instructions(code)
+    )
+    return (
+        code.co_name,
+        code.co_argcount,
+        code.co_posonlyargcount,
+        code.co_kwonlyargcount,
+        code.co_nlocals,
+        code.co_stacksize,
+        code.co_flags & ~__future__.annotations.compiler_flag,
+        tuple(code.co_names),
+        tuple(code.co_varnames),
+        tuple(code.co_freevars),
+        tuple(code.co_cellvars),
+        instructions,
+        getattr(code, "co_exceptiontable", b""),
+    )
 
 
 async def stage_message_completed_from_hermes_locals_async(

@@ -1001,6 +1001,10 @@
     "hermes_feishu_card/emoji_theme.py": [
       "appearance",
       "render"
+    ],
+    "hermes_feishu_card/install/_writer_101.py": [
+      "install",
+      "install_transactions"
     ]
   }
 }
