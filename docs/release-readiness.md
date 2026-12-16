@@ -2,7 +2,7 @@
 
 ## 当前候选
 
-本分支目标版本为 `5.0.38`。 [#588](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/588) · [Release notes](release-notes-v5.0.38.md)
+本分支目标版本为 `5.0.39`。 [#590](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/590) · [Release notes](release-notes-v5.0.39.md)
 
 ## v5.0.32
 
