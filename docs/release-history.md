@@ -4,6 +4,8 @@
 
 | 版本 | 重点 |
 |---|---|
+| [v5.0.39](release-notes-v5.0.39.md) | [#590](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/590) |
+| [v5.0.29](release-notes-v5.0.29.md) | 按会话类型/单群配置 `suppressed_notice_kinds` 静默抑制系统通知卡（含中英文自我改进通知） |
 | [v5.0.38](release-notes-v5.0.38.md) | [#588](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/588) |
 | [v5.0.28](release-notes-v5.0.28.md) | `uninstall` PM 依赖前置校验、显式释放 schema 2 adopted-selection member 与 Ruff 0.17.6 同步 |
 | [v5.0.37](release-notes-v5.0.37.md) | [#586](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/586) |

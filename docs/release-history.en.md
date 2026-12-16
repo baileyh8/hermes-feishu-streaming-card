@@ -4,6 +4,8 @@
 
 | Version | Highlights |
 |---|---|
+| [v5.0.39](release-notes-v5.0.39.en.md) | [#590](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/590) |
+| [v5.0.29](release-notes-v5.0.29.en.md) | Opt-in per-chat `suppressed_notice_kinds` for non-conversation system notices (including localized self-improvement) |
 | [v5.0.38](release-notes-v5.0.38.en.md) | [#588](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/588) |
 | [v5.0.28](release-notes-v5.0.28.en.md) | `uninstall` PM preflight checks, explicit schema-2 adopted-selection release and Ruff 0.17.6 pin |
 | [v5.0.37](release-notes-v5.0.37.en.md) | [#586](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/586) |
