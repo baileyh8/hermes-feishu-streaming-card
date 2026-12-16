@@ -4,6 +4,8 @@
 
 | Version | Highlights |
 |---|---|
+| [v5.0.38](release-notes-v5.0.38.en.md) | [#588](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/588) |
+| [v5.0.28](release-notes-v5.0.28.en.md) | `uninstall` PM preflight checks, explicit schema-2 adopted-selection release and Ruff 0.17.6 pin |
 | [v5.0.37](release-notes-v5.0.37.en.md) | [#586](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/586) |
 | [v5.0.27](release-notes-v5.0.27.en.md) | Hermes v0.23.3 compatibility (schema 54 / `Persistence`) and intentional-silence `NO_REPLY` card settlement |
 | [v5.0.36](release-notes-v5.0.36.en.md) | [#582](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/582) |
