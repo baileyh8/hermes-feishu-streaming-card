@@ -282,14 +282,24 @@ def _compact_table(table: MarkdownTable, table_index: int) -> str:
 
 
 def _stable_table_headers(headers: tuple[str, ...], column_count: int) -> list[str]:
-    occurrences: dict[str, int] = {}
+    # Keep original nonempty labels available for their own columns.
+    reserved = {header.strip() for header in headers if header.strip()}
+    used: set[str] = set()
+    next_suffix: dict[str, int] = {}
     result: list[str] = []
     for index in range(column_count):
         raw = headers[index].strip() if index < len(headers) else ""
         base = raw or f"Column {index + 1}"
-        occurrences[base] = occurrences.get(base, 0) + 1
-        occurrence = occurrences[base]
-        result.append(base if occurrence == 1 else f"{base} ({occurrence})")
+        label = base
+        if label in used or (not raw and label in reserved):
+            suffix = next_suffix.get(base, 2)
+            label = f"{base} ({suffix})"
+            while label in used or label in reserved:
+                suffix += 1
+                label = f"{base} ({suffix})"
+            next_suffix[base] = suffix + 1
+        used.add(label)
+        result.append(label)
     return result
 
 
