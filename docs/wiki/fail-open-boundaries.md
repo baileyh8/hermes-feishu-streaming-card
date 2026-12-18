@@ -19,6 +19,7 @@
 | `service.manager=auto` 没有 user systemd | 可继续 | 使用 owned `detached`；不得进入 system manager 或触发提权。显式 manager 不可用时则拒绝启动。 |
 | Card JSON 超过 28,000 byte | 可继续但不得截断 | 非终态继续收集；terminal 交还完整 Hermes 原生答案。delivery record 不保存正文或原始路由 id；notice 仅当前进程内 best-effort。只有受管 Hermes 0.19 Base 的普通 final-answer exact binding 使用稳定 UUID、ledger `delivered` 后 ACK 与 recovery-v2；Cron、direct command 和不完整 binding 保持普通原生 fail-open。 |
 | Hermes 版本 metadata 缺失但 gateway anchors 完整可验证 | 可继续 | source-stripped 安装可使用 anchors 选择策略；metadata 可读但结构和 anchors 均不可验证时仍拒绝。 |
+| admission cohort 未收录该 Hermes 版本（例如新版本改了 `session_ingress` / `session_authority` 字节），含 admitted 回合在交付阶段 `executing_admission` 已出作用域、事件仍带 claimed owner 的形态，且显式设置 `HFC_ORDINARY_ON_UNVERIFIED_SOURCE=1` | 可继续（仅普通卡片路径） | admitted turn 不进入 exact admission，改用普通 `message.completed` 发卡路径；未验证源码上永不授予 exact ACK，也不 stage exact 终态。默认关闭时维持原生 fail-open（对话卡不接管）。进程内首次生效时打一条 `uses the ordinary card path: unsupported-source` 警告。 |
 | 用户可验证修改与 HFC markers/manifest 不一致 | 必须失败 | 不覆盖用户内容；先人工确认修改来源，再选择 restore、重新安装或手工合并。 |
 
 ## 新代码检查清单
