@@ -493,6 +493,7 @@ def _parse_markdown_row(row: str) -> list[str] | None:
     cells: list[str] = []
     current: list[str] = []
     delimiter_count = 0
+    last_delimiter_index = -1
     inline_code_size = 0
     index = 0
     while index < len(stripped):
@@ -518,6 +519,7 @@ def _parse_markdown_row(row: str) -> list[str] | None:
             cells.append("".join(current).strip())
             current = []
             delimiter_count += 1
+            last_delimiter_index = index
             index += 1
             continue
         current.append(char)
@@ -527,7 +529,7 @@ def _parse_markdown_row(row: str) -> list[str] | None:
         return None
     if stripped.startswith("|"):
         cells = cells[1:]
-    if stripped.endswith("|") and cells:
+    if last_delimiter_index == len(stripped) - 1 and cells:
         cells = cells[:-1]
     return cells or None
 

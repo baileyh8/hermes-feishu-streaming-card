@@ -172,6 +172,29 @@ def test_scanner_handles_outer_pipes_escaped_pipes_inline_code_and_ragged_rows()
     )
 
 
+def test_scanner_preserves_escaped_pipe_at_end_of_last_cell():
+    text = (
+        "Name | Value\n"
+        "--- | ---\n"
+        "without outer pipes | east\\|\n"
+        "| with outer pipes | west\\| |\n"
+        "with outer delimiter | north |\n"
+        "escaped backslash | south\\\\|\n"
+    )
+
+    table = next(block.table for block in scan_markdown_blocks(text) if block.table)
+    assert table is not None
+    assert table.rows == (
+        ("without outer pipes", "east\\|"),
+        ("with outer pipes", "west\\|"),
+        ("with outer delimiter", "north"),
+        ("escaped backslash", "south\\\\"),
+    )
+
+    compacted = transform_table_overflow(text, max_tables=0)
+    assert "- Value: east\\|" in compacted.text
+
+
 def test_compact_overflow_preserves_all_cells_with_stable_header_fallbacks():
     tables = [
         f"| H |\n| --- |\n| {index} |" for index in range(5)
