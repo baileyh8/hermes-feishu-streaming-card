@@ -2927,6 +2927,15 @@ def _is_exact_direct_process_code(code: CodeType) -> bool:
     return any(actual == _code_shape(expected) for expected in _canonical_direct_process_codes())
 
 
+_PY314_CO_HAS_DOCSTRING = 0x04000000
+_PY314_CO_METHOD = 0x08000000
+_CODE_SHAPE_IGNORED_FLAGS = (
+    __future__.annotations.compiler_flag
+    | _PY314_CO_HAS_DOCSTRING
+    | _PY314_CO_METHOD
+)
+
+
 def _code_shape(code: CodeType) -> tuple[Any, ...]:
     instructions = tuple(
         (
@@ -2944,7 +2953,7 @@ def _code_shape(code: CodeType) -> tuple[Any, ...]:
         code.co_kwonlyargcount,
         code.co_nlocals,
         code.co_stacksize,
-        code.co_flags & ~__future__.annotations.compiler_flag,
+        code.co_flags & ~_CODE_SHAPE_IGNORED_FLAGS,
         tuple(code.co_names),
         tuple(code.co_varnames),
         tuple(code.co_freevars),
