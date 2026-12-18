@@ -3126,6 +3126,24 @@ def test_requester_mentions_preserve_existing_at_markup_and_plain_urls():
     assert _render_known_requester_mentions(original, session) == original
 
 
+def test_cron_delivery_card_omits_header_and_keeps_body():
+    session = CardSession(conversation_id="cron_1", message_id="cron_1", chat_id="oc_abc")
+    session.delivery_kind = "cron"
+    session.status = "completed"
+    session.answer_text = "定时结果正文"
+
+    card = render_card(session)
+
+    assert "header" not in card
+    assert "定时结果正文" in str(card["body"])
+    assert "本轮回复结束" not in str(card)
+
+    chat = CardSession(conversation_id="chat_1", message_id="chat_1", chat_id="oc_abc")
+    chat.status = "completed"
+    chat.answer_text = "普通回复"
+    assert "header" in render_card(chat)
+
+
 def test_output_rate_is_registered_but_not_a_default_footer_field():
     from hermes_feishu_card.config_rules import DEFAULT_CONFIG
     from hermes_feishu_card.reading import explain_reading_config
