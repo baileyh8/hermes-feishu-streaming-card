@@ -720,25 +720,32 @@ def _find_split_decomposed_base_patch_locations(
                 raise ValueError(error)
             ordered([em, fm, ei, strip, el, fl, media_import, handed, recovered, restored, result])
         except ValueError:
-            # Hermes v1.0.6+ stages Docker media after recovery and returns
-            # staging_failed on _ExtractedResponse.
+            # Hermes v1.0.6+ stages Docker media after recovery; v1.0.7+ also
+            # tracks before_staging / staging_failed on _ExtractedResponse.
             media_import = exact(
                 extract,
                 "from gateway.platforms.docker_media_paths import stage_docker_media",
-            )
-            before_staging = exact(
-                extract,
-                "before_staging = len(media_files) + len(local_files)",
             )
             staged = exact(
                 extract,
                 "media_files, local_files = await stage_docker_media(media_files, local_files, cleanup)",
             )
-            result = exact(
-                extract,
-                "return footer_onto_photo_caption(self, _ExtractedResponse(text_content=text_content, images=images, media_files=media_files, staging_failed=len(media_files) + len(local_files) < before_staging, local_files=local_files, force_document_attachments=force_document, pre_extract=pre_extract), _IMAGE_EXTS)",
-            )
-            ordered([em, fm, ei, strip, el, fl, recovered, restored, media_import, before_staging, staged, result])
+            try:
+                before_staging = exact(
+                    extract,
+                    "before_staging = len(media_files) + len(local_files)",
+                )
+                result = exact(
+                    extract,
+                    "return footer_onto_photo_caption(self, _ExtractedResponse(text_content=text_content, images=images, media_files=media_files, staging_failed=len(media_files) + len(local_files) < before_staging, local_files=local_files, force_document_attachments=force_document, pre_extract=pre_extract), _IMAGE_EXTS)",
+                )
+                ordered([em, fm, ei, strip, el, fl, recovered, restored, media_import, before_staging, staged, result])
+            except ValueError:
+                result = exact(
+                    extract,
+                    "return footer_onto_photo_caption(self, _ExtractedResponse(text_content=text_content, images=images, media_files=media_files, local_files=local_files, force_document_attachments=force_document, pre_extract=pre_extract), _IMAGE_EXTS)",
+                )
+                ordered([em, fm, ei, strip, el, fl, recovered, restored, media_import, staged, result])
     else:
         result = exact(
             extract,
