@@ -31,6 +31,7 @@ from ._writer_0235 import FAMILY_SOURCES as _PM_0235_SOURCES, LAUNCH_SOURCES as 
 from ._writer_0236 import FAMILY_SOURCES as _PM_0236_SOURCES, LAUNCH_SOURCES as _PM_0236_LAUNCH
 from ._writer_103 import FAMILY_SOURCES as _PM_103_SOURCES, LAUNCH_SOURCES as _PM_103_LAUNCH
 from ._writer_104 import FAMILY_SOURCES as _PM_104_SOURCES, LAUNCH_SOURCES as _PM_104_LAUNCH
+from ._writer_107 import FAMILY_SOURCES as _PM_107_SOURCES, LAUNCH_SOURCES as _PM_107_LAUNCH
 from ._writer_102 import FAMILY_SOURCES as _PM_102_SOURCES, LAUNCH_SOURCES as _PM_102_LAUNCH
 from ._writer_101 import FAMILY_SOURCES as _PM_101_SOURCES, LAUNCH_SOURCES as _PM_101_LAUNCH
 from ._writer_100 import FAMILY_SOURCES as _PM_100_SOURCES, LAUNCH_SOURCES as _PM_100_LAUNCH
@@ -338,7 +339,7 @@ FAMILIES["pm-main-4e58"] = {
 # The CLI migrates configuration only once per install identity. Bind the
 # read-only decision helpers as well as the writer; a restored older preimage
 # must not be migrated merely because its schema is below the latest one.
-BOOT_GATE_FAMILIES = frozenset(('pm-main', 'pm-0223', 'pm-0221', 'pm-0224', 'pm-0225', 'pm-0226', 'pm-0227', 'pm-0230', 'pm-0231', 'pm-0232', 'pm-0233', 'pm-0234', 'pm-0235', 'pm-0236', 'pm-100', 'pm-103', 'pm-104', 'pm-101', 'pm-102', 'pm-main-4e58'))
+BOOT_GATE_FAMILIES = frozenset(('pm-main', 'pm-0223', 'pm-0221', 'pm-0224', 'pm-0225', 'pm-0226', 'pm-0227', 'pm-0230', 'pm-0231', 'pm-0232', 'pm-0233', 'pm-0234', 'pm-0235', 'pm-0236', 'pm-100', 'pm-103', 'pm-104', 'pm-107', 'pm-101', 'pm-102', 'pm-main-4e58'))
 FAMILIES['pm-main'] = {**FAMILIES['pm-main'],
     'hermes_cli/boot_bootstrap.py': 'ff1cbe91e3ff860ac5c342df0fee581f9393c354f5ce4db3bdebdef332b31ebc',
     'hermes_cli/post_update.py': 'd025e7746a691d753372cac32c64b9ca9121744811f49fb64e822c769a8fea3e',
@@ -429,6 +430,7 @@ FAMILIES["pm-0235"] = dict(_PM_0235_SOURCES)
 FAMILIES["pm-0236"] = dict(_PM_0236_SOURCES)
 FAMILIES["pm-103"] = dict(_PM_103_SOURCES)
 FAMILIES["pm-104"] = dict(_PM_104_SOURCES)
+FAMILIES["pm-107"] = dict(_PM_107_SOURCES)
 FAMILIES["pm-102"] = dict(_PM_102_SOURCES)
 FAMILIES["pm-101"] = dict(_PM_101_SOURCES)
 FAMILIES["pm-100"] = dict(_PM_100_SOURCES)
@@ -484,6 +486,7 @@ LAUNCH_SOURCES["pm-0235"] = dict(_PM_0235_LAUNCH)
 LAUNCH_SOURCES["pm-0236"] = dict(_PM_0236_LAUNCH)
 LAUNCH_SOURCES["pm-103"] = dict(_PM_103_LAUNCH)
 LAUNCH_SOURCES["pm-104"] = dict(_PM_104_LAUNCH)
+LAUNCH_SOURCES["pm-107"] = dict(_PM_107_LAUNCH)
 LAUNCH_SOURCES["pm-102"] = dict(_PM_102_LAUNCH)
 LAUNCH_SOURCES["pm-101"] = dict(_PM_101_LAUNCH)
 LAUNCH_SOURCES["pm-100"] = dict(_PM_100_LAUNCH)
@@ -527,7 +530,7 @@ def verify_family(root: Path, family: str) -> None:
 
 def _is_verified_pm103_writer(root: Path) -> bool:
     """True only when root matches a pinned v1.0.0-v1.0.4 writer identity."""
-    for family in ("pm-100", "pm-103", "pm-104", "pm-101", "pm-102"):
+    for family in ("pm-100", "pm-103", "pm-104", "pm-107", "pm-101", "pm-102"):
         try:
             verify_family(root, family)
         except ConfigBytesRefused:
@@ -749,7 +752,7 @@ class ConfigBytesPlan:
 
     def verify_source(self) -> None:
         verify_family(self.root, self.family)
-        if self.family in ("pm-0226", "pm-0227", "pm-0230", "pm-0231", "pm-0232", "pm-0233", "pm-0234", "pm-0235", "pm-0236", "pm-100", "pm-103", "pm-104", "pm-101", "pm-102"):
+        if self.family in ("pm-0226", "pm-0227", "pm-0230", "pm-0231", "pm-0232", "pm-0233", "pm-0234", "pm-0235", "pm-0236", "pm-100", "pm-103", "pm-104", "pm-107", "pm-101", "pm-102"):
             if self.backend_proof is None:
                 raise ConfigBytesRefused("file backend proof missing", code="backend-unverified", stage="backend")
             try:
@@ -1199,7 +1202,7 @@ def verify_0226_admission(
         required_version = 56
     if sources is not None and sources == FAMILIES.get("pm-103"):
         required_version = 58
-    if sources is not None and sources == FAMILIES.get("pm-104"):
+    if sources is not None and sources in (FAMILIES.get("pm-104"), FAMILIES.get("pm-107")):
         required_version = 59
     if sources is not None and sources == FAMILIES.get("pm-102"):
         required_version = 57
@@ -1261,7 +1264,7 @@ def _plan_enabled_bytes(
     backend_proof = (verify_0226_admission(
         root, python, home, before=before, sources=FAMILIES[family],
     )
-                     if family in ("pm-0226", "pm-0227", "pm-0230", "pm-0231", "pm-0232", "pm-0233", "pm-0234", "pm-0235", "pm-0236", "pm-100", "pm-103", "pm-104", "pm-101", "pm-102") else None)
+                     if family in ("pm-0226", "pm-0227", "pm-0230", "pm-0231", "pm-0232", "pm-0233", "pm-0234", "pm-0235", "pm-0236", "pm-100", "pm-103", "pm-104", "pm-107", "pm-101", "pm-102") else None)
     try:
         with tempfile.TemporaryDirectory(
             prefix="hfc-config-plan-", dir=state_dir
@@ -1299,9 +1302,9 @@ def _plan_enabled_bytes(
                 cwd=root,
                 env=isolated_child_env(
                     shadow,
-                    install_root=root if family in ("pm-100", "pm-103", "pm-104", "pm-101", "pm-102") else None,
+                    install_root=root if family in ("pm-100", "pm-103", "pm-104", "pm-107", "pm-101", "pm-102") else None,
                     temp_dir=child_temp,
-                    disable_lazy_installs=(family in ("pm-100", "pm-103", "pm-104", "pm-101", "pm-102")),
+                    disable_lazy_installs=(family in ("pm-100", "pm-103", "pm-104", "pm-107", "pm-101", "pm-102")),
                 ),
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.PIPE,

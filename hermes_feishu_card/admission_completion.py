@@ -38,6 +38,7 @@ from .admission_topology_0226 import (
     CORE_HASHES_0236 as _V0236_CORE_HASHES,
     CORE_HASHES_103 as _V103_CORE_HASHES,
     CORE_HASHES_104 as _V104_CORE_HASHES,
+    CORE_HASHES_107 as _V107_CORE_HASHES,
     CORE_HASHES_102 as _V102_CORE_HASHES,
     CORE_HASHES_100 as _V100_CORE_HASHES,
     DECORATED_0230 as _V0230_DECORATED,
@@ -49,6 +50,7 @@ from .admission_topology_0226 import (
     DECORATED_0236 as _V0236_DECORATED,
     DECORATED_103 as _V103_DECORATED,
     DECORATED_104 as _V104_DECORATED,
+    DECORATED_107 as _V107_DECORATED,
     DECORATED_102 as _V102_DECORATED,
     DECORATED_100 as _V100_DECORATED,
     FUNCTIONS_0230 as _V0230_FUNCTIONS,
@@ -60,6 +62,7 @@ from .admission_topology_0226 import (
     FUNCTIONS_0236 as _V0236_FUNCTIONS,
     FUNCTIONS_103 as _V103_FUNCTIONS,
     FUNCTIONS_104 as _V104_FUNCTIONS,
+    FUNCTIONS_107 as _V107_FUNCTIONS,
     FUNCTIONS_102 as _V102_FUNCTIONS,
     FUNCTIONS_100 as _V100_FUNCTIONS,
     OPTIONAL_MODULES_0230 as _V0230_OPTIONAL_MODULES,
@@ -71,6 +74,7 @@ from .admission_topology_0226 import (
     OPTIONAL_MODULES_0236 as _V0236_OPTIONAL_MODULES,
     OPTIONAL_MODULES_103 as _V103_OPTIONAL_MODULES,
     OPTIONAL_MODULES_104 as _V104_OPTIONAL_MODULES,
+    OPTIONAL_MODULES_107 as _V107_OPTIONAL_MODULES,
     OPTIONAL_MODULES_102 as _V102_OPTIONAL_MODULES,
     OPTIONAL_MODULES_100 as _V100_OPTIONAL_MODULES,
     SOURCE_HASHES_0227 as _V0227_SOURCE_HASHES,
@@ -83,6 +87,7 @@ from .admission_topology_0226 import (
     SOURCE_HASHES_0236 as _V0236_SOURCE_HASHES,
     SOURCE_HASHES_103 as _V103_SOURCE_HASHES,
     SOURCE_HASHES_104 as _V104_SOURCE_HASHES,
+    SOURCE_HASHES_107 as _V107_SOURCE_HASHES,
     SOURCE_HASHES_102 as _V102_SOURCE_HASHES,
     SOURCE_HASHES_100 as _V100_SOURCE_HASHES,
 )
@@ -153,6 +158,8 @@ SOURCE_COHORTS += (_V0236_CORE_HASHES,)
 SOURCE_COHORTS += (_V103_CORE_HASHES,)
 # v1.0.4 keeps the same admission ownership and loaded bindings.
 SOURCE_COHORTS += (_V104_CORE_HASHES,)
+# v1.0.7 keeps the same admission ownership and loaded bindings.
+SOURCE_COHORTS += (_V107_CORE_HASHES,)
 # v1.0.2 predates the v1.0.3 config migration but keeps the admission topology.
 SOURCE_COHORTS += (_V102_CORE_HASHES,)
 # v1.0.0 keeps the v0.23.6 admission functions and Persistence owner while
@@ -421,6 +428,15 @@ def _verified() -> tuple[ModuleType, ModuleType] | None:
             optional_modules=_V104_OPTIONAL_MODULES,
         ):
             return None
+    elif _V107_CORE_HASHES in cohorts:
+        from .admission_topology_0226 import verified
+        if root is None or not verified(
+            root, modules[0], modules[1], _V107_SOURCE_HASHES,
+            functions=_V107_FUNCTIONS,
+            decorated=_V107_DECORATED,
+            optional_modules=_V107_OPTIONAL_MODULES,
+        ):
+            return None
     elif _V102_CORE_HASHES in cohorts:
         from .admission_topology_0226 import verified
         if root is None or not verified(
@@ -624,10 +640,18 @@ def _on_stack(code: CodeType | None) -> bool:
 
 
 def _claim_frame(ingress: ModuleType) -> dict[str, Any] | None:
+    claimed_fn = getattr(ingress, "_execute_claimed", None)
+    claimed_code = getattr(claimed_fn, "__code__", None)
+    exec_code = ingress.execute_admission.__code__
     frame = inspect.currentframe()
+    claimed_locals: dict[str, Any] | None = None
     try:
         while frame is not None:
-            if frame.f_code is ingress.execute_admission.__code__:
+            if claimed_code is not None and frame.f_code is claimed_code:
+                claimed_locals = dict(frame.f_locals)
+            elif frame.f_code is exec_code:
+                if claimed_locals is not None:
+                    return claimed_locals
                 return dict(frame.f_locals)
             frame = frame.f_back
     finally:
