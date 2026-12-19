@@ -53,8 +53,17 @@ def find_stale_interrupted_location(
         "    self._hmwa_discard_stale_result(source, _quick_key, run_generation)\n"
         "    return None\n"
     ).body[0]
+    expected_v107 = ast.parse(
+        "async def _():\n"
+        "    if not self._is_session_run_current(_quick_key, run_generation):\n"
+        "        if source.platform == Platform.LOCAL:\n"
+        "            await settle_stale_local_reply(self, agent_result, prepared.persist_user_display_kind, event.reply_expected)\n"
+        "        self._hmwa_discard_stale_result(source, _quick_key, run_generation)\n"
+        "        return None\n"
+    ).body[0].body[0]
+    expected_dumps = {ast.dump(expected), ast.dump(expected_v107)}
     guards = [node for node in ast.walk(handler)
-              if isinstance(node, ast.If) and ast.dump(node) == ast.dump(expected)]
+              if isinstance(node, ast.If) and ast.dump(node) in expected_dumps]
     if len(discard_calls) != 1 or len(guards) != 1:
         raise ValueError("stale result discard contract changed")
     guard = guards[0]

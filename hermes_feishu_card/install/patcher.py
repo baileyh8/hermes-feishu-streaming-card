@@ -2581,7 +2581,33 @@ def _find_redelivery_adapter_send(func):
             )
         ):
             matches.append(node)
-    return matches[0] if len(matches) == 1 else None
+    if len(matches) == 1:
+        return matches[0]
+    if matches:
+        return None
+    # Hermes v1.0.6+ assigns `send = (send_relay_obligation(...) if relay else
+    # adapter.send(...))` before optionally wrapping it for cron replay and
+    # awaiting `result = await send`.
+    deferred = []
+    for node in ast.walk(func):
+        if not isinstance(node, ast.Assign) or not isinstance(node.value, ast.IfExp):
+            continue
+        if not (
+            len(node.targets) == 1
+            and isinstance(node.targets[0], ast.Name)
+            and node.targets[0].id == "send"
+        ):
+            continue
+        orelse = node.value.orelse
+        if (
+            isinstance(orelse, ast.Call)
+            and isinstance(orelse.func, ast.Attribute)
+            and orelse.func.attr == "send"
+            and isinstance(orelse.func.value, ast.Name)
+            and orelse.func.value.id == "adapter"
+        ):
+            deferred.append(node)
+    return deferred[0] if len(deferred) == 1 else None
 
 
 def _find_recovered_watcher_drain(func):

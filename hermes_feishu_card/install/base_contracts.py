@@ -565,13 +565,18 @@ def _find_split_decomposed_base_patch_locations(
         )
     else:
         _validate_split_ledger_bracket(ledger, owned_ledger_blocks)
+    extract_args = extract.args
+    if (
+        tuple(arg.arg for arg in (*extract_args.posonlyargs, *extract_args.args))
+        != ("self", "response", "event", "session_key")
+        or tuple(arg.arg for arg in extract_args.kwonlyargs)
+        not in (("is_ephemeral_response",), ("is_ephemeral_response", "cleanup"))
+        or extract_args.vararg is not None
+        or extract_args.kwarg is not None
+    ):
+        raise ValueError(error)
     signatures = (
         (process, ("self", "event", "session_key"), ()),
-        (
-            extract,
-            ("self", "response", "event", "session_key"),
-            ("is_ephemeral_response",),
-        ),
         (
             send,
             ("self", "event", "session_key", "text_content", "metadata",
@@ -618,9 +623,15 @@ def _find_split_decomposed_base_patch_locations(
         if any(a.lineno >= b.lineno for a, b in zip(nodes, nodes[1:])):
             raise ValueError(error)
 
-    extracted = exact(
-        process,
-        "extracted = await self._extract_response_content(response, event, session_key, is_ephemeral_response=is_ephemeral_response)",
+    extracted_dumps = {
+        ast.dump(ast.parse(src).body[0])
+        for src in (
+            "extracted = await self._extract_response_content(response, event, session_key, is_ephemeral_response=is_ephemeral_response)",
+            "extracted = await self._extract_response_content(response, event, session_key, is_ephemeral_response=is_ephemeral_response, cleanup=cleanup)",
+        )
+    }
+    extracted = _unique_exact_base_node(
+        ast.walk(process), lambda node: ast.dump(node) in extracted_dumps
     )
     assigned = exact(
         process,
@@ -687,26 +698,47 @@ def _find_split_decomposed_base_patch_locations(
             ("footer_onto_photo_caption",),
             error,
         )
-        media_import = exact(
-            extract,
-            "from gateway.platforms.docker_media_paths import hand_back_unreadable_media",
-        )
-        handed = exact(
-            extract,
-            "await hand_back_unreadable_media([p for p, _ in media_files] + local_files)",
-        )
-        result = exact(
-            extract,
-            "return footer_onto_photo_caption(self, _ExtractedResponse(text_content=text_content, images=images, media_files=media_files, local_files=local_files, force_document_attachments=force_document, pre_extract=pre_extract), _IMAGE_EXTS)",
-        )
-        # hand_back must run after local-path filtering and before history
-        # recovery / the footer-caption return, so unreadable Docker media
-        # is settled on the same session-scoped lists later captured by HFC.
-        if media_import.lineno <= fl.lineno or handed.lineno <= media_import.lineno:
-            raise ValueError(error)
-        if recovered.lineno <= handed.lineno:
-            raise ValueError(error)
-        ordered([em, fm, ei, strip, el, fl, media_import, handed, recovered, restored, result])
+        try:
+            media_import = exact(
+                extract,
+                "from gateway.platforms.docker_media_paths import hand_back_unreadable_media",
+            )
+            handed = exact(
+                extract,
+                "await hand_back_unreadable_media([p for p, _ in media_files] + local_files)",
+            )
+            result = exact(
+                extract,
+                "return footer_onto_photo_caption(self, _ExtractedResponse(text_content=text_content, images=images, media_files=media_files, local_files=local_files, force_document_attachments=force_document, pre_extract=pre_extract), _IMAGE_EXTS)",
+            )
+            # hand_back must run after local-path filtering and before history
+            # recovery / the footer-caption return, so unreadable Docker media
+            # is settled on the same session-scoped lists later captured by HFC.
+            if media_import.lineno <= fl.lineno or handed.lineno <= media_import.lineno:
+                raise ValueError(error)
+            if recovered.lineno <= handed.lineno:
+                raise ValueError(error)
+            ordered([em, fm, ei, strip, el, fl, media_import, handed, recovered, restored, result])
+        except ValueError:
+            # Hermes v1.0.6+ stages Docker media after recovery and returns
+            # staging_failed on _ExtractedResponse.
+            media_import = exact(
+                extract,
+                "from gateway.platforms.docker_media_paths import stage_docker_media",
+            )
+            before_staging = exact(
+                extract,
+                "before_staging = len(media_files) + len(local_files)",
+            )
+            staged = exact(
+                extract,
+                "media_files, local_files = await stage_docker_media(media_files, local_files, cleanup)",
+            )
+            result = exact(
+                extract,
+                "return footer_onto_photo_caption(self, _ExtractedResponse(text_content=text_content, images=images, media_files=media_files, staging_failed=len(media_files) + len(local_files) < before_staging, local_files=local_files, force_document_attachments=force_document, pre_extract=pre_extract), _IMAGE_EXTS)",
+            )
+            ordered([em, fm, ei, strip, el, fl, recovered, restored, media_import, before_staging, staged, result])
     else:
         result = exact(
             extract,
