@@ -98,6 +98,7 @@ def test_every_writer_family_has_a_launch_source_contract():
         }
     extra["pm-103"] = extra["pm-0236"]
     extra["pm-104"] = extra["pm-0236"]
+    extra["pm-108"] = extra["pm-0236"]
     extra["pm-100"] = extra["pm-0236"]
     extra["pm-102"] = extra["pm-0236"] | {
         "agent/ssl_verify.py",
