@@ -11,6 +11,7 @@ END = "# HERMES_FEISHU_CARD_ADMISSION_EXTRACT_END"
 # instead of inserting on an unverified extractor.
 _SOURCE = "4677ef94692c1032aec1c0d7d5fee4bb2ae64c02219cc84e9f319e071c8da5f1"
 _SOURCE_0232 = "aa52c9a23e996c57e79c99e9f0b2b3c0e2edf7ab496657881558671de5bcac9b"
+_SOURCE_108 = "5a5821aae6858a02caef824e379fc25b1d047f4b0b3ceebd9029a7c79441a342"
 _LINES = (
     BEGIN,
     "try:",
@@ -124,7 +125,7 @@ def _anchor(content: str) -> str | None:
         "".join(lines[method.lineno - 1 : method.end_lineno])
     ).replace("\r\n", "\n")
     digest = sha256(source.encode()).hexdigest()
-    if digest == _SOURCE:
+    if digest in (_SOURCE, _SOURCE_108):
         return "inline"
     if digest == _SOURCE_0232:
         last = "".join(lines[method.body[-1].lineno - 1 : method.body[-1].end_lineno])

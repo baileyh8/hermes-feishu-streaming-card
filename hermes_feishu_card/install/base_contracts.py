@@ -520,6 +520,63 @@ def _find_decomposed_base_patch_locations(tree: ast.Module, lines: list[str]) ->
             (final_send.lineno - 1, _line_indent(lines, final_send.lineno - 1)))
 
 
+def _is_v108_extract_contract(extract: ast.AsyncFunctionDef) -> bool:
+    return tuple(arg.arg for arg in extract.args.kwonlyargs) == (
+        "is_ephemeral_response", "cleanup",
+    )
+
+
+def _validate_v108_extract_contract(extract: ast.AsyncFunctionDef) -> None:
+    error = "could not find safe BasePlatformAdapter contract"
+    expected = ast.parse(
+        """
+async def _extract_response_content(self, response, event, session_key, *, is_ephemeral_response, cleanup=None):
+    force_document = "[[as_document]]" in response
+    pre_extract = response
+    with self._media_delivery_scope(event.source):
+        media_files, response = self.extract_media(response)
+        media_files = self.filter_media_delivery_paths(media_files, session_key=session_key)
+        images, text_content = self.extract_images(response)
+        text_content = _strip_media_directives(text_content).strip()
+        if images:
+            logger.info("[%s] extract_images found %d image(s) in response (%d chars)", self.name, len(images), len(response))
+        local_files = []
+        if not is_ephemeral_response:
+            local_files, text_content = self.extract_local_files(text_content)
+            local_files = self.filter_local_delivery_paths(local_files, session_key=session_key)
+    history = (await self._bounded_history_media_paths_for_session(session_key)
+               if local_files else None)
+    if history:
+        suppressed = [p for p in local_files if p in history]
+        if suppressed:
+            logger.info("[%s] Suppressing %d bare local file path(s) already delivered in "
+                        "this session: %s", self.name, len(suppressed), suppressed)
+            local_files = [p for p in local_files if p not in history]
+    if local_files:
+        logger.info("[%s] extract_local_files found %d file(s) in response", self.name, len(local_files))
+    if not (text_content or images or local_files or media_files):
+        _recovered = _strip_media_directives(response).strip()
+        if _recovered:
+            logger.warning("[%s] response_delivery_recovered: extract pipeline "
+                           "reduced a non-empty response (%d chars) to empty with "
+                           "no attachment; delivering recovered original to %s", self.name,
+                           len(pre_extract), event.source.chat_id)
+            text_content = _recovered
+    with self._media_delivery_scope(event.source):
+        from gateway.platforms.docker_media_paths import stage_docker_media
+        before_staging = len(media_files) + len(local_files)
+        media_files, local_files = await stage_docker_media(media_files, local_files, cleanup)
+    return footer_onto_photo_caption(self, _ExtractedResponse(text_content=text_content, images=images, media_files=media_files,
+        staging_failed=len(media_files) + len(local_files) < before_staging,
+        local_files=local_files, force_document_attachments=force_document, pre_extract=pre_extract), _IMAGE_EXTS)
+"""
+    ).body[0]
+    expected_body = _executable_statements(expected)
+    actual_body = _executable_statements(extract)
+    if [ast.dump(node) for node in expected_body] != [ast.dump(node) for node in actual_body]:
+        raise ValueError(error)
+
+
 def _find_split_decomposed_base_patch_locations(
     tree: ast.Module, lines: list[str], *, owned_ledger_blocks: tuple[str, ...] = (),
     peer_sources: Mapping[str, str] | None = None,
@@ -555,6 +612,7 @@ def _find_split_decomposed_base_patch_locations(
     )
     delegated_ledger = _is_delegated_ledger_bracket(ledger)
     send_ledgered = _is_send_ledgered_final_bracket(ledger)
+    v108_extract = _is_v108_extract_contract(extract)
     if delegated_ledger:
         _validate_delegated_ledger_contract(
             tree, ledger, record, finish, owned_ledger_blocks, peer_sources,
@@ -570,7 +628,8 @@ def _find_split_decomposed_base_patch_locations(
         (
             extract,
             ("self", "response", "event", "session_key"),
-            ("is_ephemeral_response",),
+            (("is_ephemeral_response", "cleanup")
+             if v108_extract else ("is_ephemeral_response",)),
         ),
         (
             send,
@@ -587,7 +646,7 @@ def _find_split_decomposed_base_patch_locations(
             record,
             (("self", "event", "session_key", "text_content", "delivery_adapter",
               "is_ephemeral_response", "routing_metadata")
-             if send_ledgered else
+             if send_ledgered or v108_extract else
              ("self", "event", "session_key", "text_content", "delivery_adapter",
               "is_ephemeral_response")),
             (),
@@ -620,6 +679,9 @@ def _find_split_decomposed_base_patch_locations(
 
     extracted = exact(
         process,
+        ("extracted = await self._extract_response_content(response, event, session_key, "
+         "is_ephemeral_response=is_ephemeral_response, cleanup=cleanup)")
+        if v108_extract else
         "extracted = await self._extract_response_content(response, event, session_key, is_ephemeral_response=is_ephemeral_response)",
     )
     assigned = exact(
@@ -672,47 +734,58 @@ def _find_split_decomposed_base_patch_locations(
     if len(branches) != 1 or not _same_expression(branches[0].test, "not response"):
         raise ValueError(error)
 
-    em = exact(extract, "media_files, response = self.extract_media(response)")
-    fm = _unique_exact_base_node(ast.walk(extract), _is_exact_media_filter_assignment)
-    ei = exact(extract, "images, text_content = self.extract_images(response)")
-    strip = exact(extract, "text_content = _strip_media_directives(text_content).strip()")
-    el = exact(extract, "local_files, text_content = self.extract_local_files(text_content)")
-    fl = _unique_exact_base_node(ast.walk(extract), _is_exact_local_filter_assignment)
-    recovered = exact(extract, "_recovered = _strip_media_directives(response).strip()")
-    restored = exact(extract, "text_content = _recovered")
-    if delegated_ledger or send_ledgered:
+    if v108_extract:
+        if not (delegated_ledger or send_ledgered):
+            raise ValueError(error)
         _require_exact_import(
             tree,
             "gateway.runtime_footer",
             ("footer_onto_photo_caption",),
             error,
         )
-        media_import = exact(
-            extract,
-            "from gateway.platforms.docker_media_paths import hand_back_unreadable_media",
-        )
-        handed = exact(
-            extract,
-            "await hand_back_unreadable_media([p for p, _ in media_files] + local_files)",
-        )
-        result = exact(
-            extract,
-            "return footer_onto_photo_caption(self, _ExtractedResponse(text_content=text_content, images=images, media_files=media_files, local_files=local_files, force_document_attachments=force_document, pre_extract=pre_extract), _IMAGE_EXTS)",
-        )
-        # hand_back must run after local-path filtering and before history
-        # recovery / the footer-caption return, so unreadable Docker media
-        # is settled on the same session-scoped lists later captured by HFC.
-        if media_import.lineno <= fl.lineno or handed.lineno <= media_import.lineno:
-            raise ValueError(error)
-        if recovered.lineno <= handed.lineno:
-            raise ValueError(error)
-        ordered([em, fm, ei, strip, el, fl, media_import, handed, recovered, restored, result])
+        _validate_v108_extract_contract(extract)
     else:
-        result = exact(
-            extract,
-            "return _ExtractedResponse(text_content=text_content, images=images, media_files=media_files, local_files=local_files, force_document_attachments=force_document, pre_extract=pre_extract)",
-        )
-        ordered([em, fm, ei, strip, el, fl, recovered, restored, result])
+        em = exact(extract, "media_files, response = self.extract_media(response)")
+        fm = _unique_exact_base_node(ast.walk(extract), _is_exact_media_filter_assignment)
+        ei = exact(extract, "images, text_content = self.extract_images(response)")
+        strip = exact(extract, "text_content = _strip_media_directives(text_content).strip()")
+        el = exact(extract, "local_files, text_content = self.extract_local_files(text_content)")
+        fl = _unique_exact_base_node(ast.walk(extract), _is_exact_local_filter_assignment)
+        recovered = exact(extract, "_recovered = _strip_media_directives(response).strip()")
+        restored = exact(extract, "text_content = _recovered")
+        if delegated_ledger or send_ledgered:
+            _require_exact_import(
+                tree,
+                "gateway.runtime_footer",
+                ("footer_onto_photo_caption",),
+                error,
+            )
+            media_import = exact(
+                extract,
+                "from gateway.platforms.docker_media_paths import hand_back_unreadable_media",
+            )
+            handed = exact(
+                extract,
+                "await hand_back_unreadable_media([p for p, _ in media_files] + local_files)",
+            )
+            result = exact(
+                extract,
+                "return footer_onto_photo_caption(self, _ExtractedResponse(text_content=text_content, images=images, media_files=media_files, local_files=local_files, force_document_attachments=force_document, pre_extract=pre_extract), _IMAGE_EXTS)",
+            )
+            # hand_back must run after local-path filtering and before history
+            # recovery / the footer-caption return, so unreadable Docker media
+            # is settled on the same session-scoped lists later captured by HFC.
+            if media_import.lineno <= fl.lineno or handed.lineno <= media_import.lineno:
+                raise ValueError(error)
+            if recovered.lineno <= handed.lineno:
+                raise ValueError(error)
+            ordered([em, fm, ei, strip, el, fl, media_import, handed, recovered, restored, result])
+        else:
+            result = exact(
+                extract,
+                "return _ExtractedResponse(text_content=text_content, images=images, media_files=media_files, local_files=local_files, force_document_attachments=force_document, pre_extract=pre_extract)",
+            )
+            ordered([em, fm, ei, strip, el, fl, recovered, restored, result])
 
     delegated_call = exact(
         send,
@@ -983,10 +1056,19 @@ def _validate_delegated_ledger_contract(
     _validate_verified_record_final_obligation(helpers["record_final_obligation"])
     _validate_verified_finalize_final_obligation(helpers["finalize_final_obligation"])
     _validate_delegated_send_callback(ledger, owned_ledger_blocks)
-    _validate_exact_forward(
-        record,
-        "return await record_final_obligation(self, event, session_key, text_content, delivery_adapter, is_ephemeral_response)",
-    )
+    if tuple(arg.arg for arg in (*record.args.posonlyargs, *record.args.args)) == (
+        "self", "event", "session_key", "text_content", "delivery_adapter",
+        "is_ephemeral_response", "routing_metadata",
+    ):
+        _validate_exact_forward(
+            record,
+            "return await record_final_obligation(self, event, session_key, text_content, delivery_adapter, is_ephemeral_response, routing_metadata)",
+        )
+    else:
+        _validate_exact_forward(
+            record,
+            "return await record_final_obligation(self, event, session_key, text_content, delivery_adapter, is_ephemeral_response)",
+        )
     _validate_exact_forward(
         finish,
         "await finalize_final_obligation(self, obligation_id, result, event, delivery_adapter)",

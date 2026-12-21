@@ -1,4 +1,5 @@
 import ast
+import asyncio
 import hashlib
 import os
 from pathlib import Path
@@ -478,6 +479,119 @@ def test_v019_startup_installs_uuid_wrapper_before_delivery_ledger_redelivery():
     assert "original_content=row.get(\"content\")" in patched
     assert patcher.apply_patch(patched, strategy="gateway_run_013_plus") == patched
     assert patcher.remove_patch(patched) == content
+
+
+def test_v108_native_redelivery_hook_precedes_selected_send(monkeypatch):
+    content = (
+        "class GatewayStartupMixin:\n"
+        "    async def _redeliver_claimed_obligations(\n"
+        "        self, row, adapter, content, metadata, relay\n"
+        "    ):\n"
+        "        send = (send_relay_obligation(self, adapter, row, content, metadata) if relay else\n"
+        "                adapter.send(chat_id=row['chat_id'], content=content, metadata=metadata))\n"
+        "        result = await send\n"
+        "        return result\n"
+    )
+
+    patched = patcher._apply_native_redelivery_patch(content)
+
+    ast.parse(patched)
+    assert patched.index(patcher.NATIVE_REDELIVERY_PATCH_BEGIN) < patched.index(
+        "send = (send_relay_obligation("
+    )
+
+    from hermes_feishu_card import hook_runtime
+
+    events = []
+
+    async def prepare(**kwargs):
+        events.append(("prepare", kwargs["obligation_id"]))
+
+    class Adapter:
+        def send(self, *, chat_id, content, metadata):
+            events.append(("selected", chat_id))
+
+            async def delivered():
+                events.append(("awaited", content))
+                return "sent"
+
+            return delivered()
+
+    monkeypatch.setattr(hook_runtime, "prepare_native_handoff_recovery", prepare)
+    namespace = {}
+    exec(compile(patched, "<v108-run-startup>", "exec"), namespace)
+    runner = namespace["GatewayStartupMixin"]()
+    result = asyncio.run(
+        runner._redeliver_claimed_obligations(
+            {"obligation_id": "obligation-108", "chat_id": "oc_108"},
+            Adapter(),
+            "recovered final",
+            None,
+            False,
+        )
+    )
+
+    assert result == "sent"
+    assert events == [
+        ("prepare", "obligation-108"),
+        ("selected", "oc_108"),
+        ("awaited", "recovered final"),
+    ]
+    assert patcher._apply_native_redelivery_patch(patched) == patched
+
+
+def test_v108_native_redelivery_hook_skips_relay_send(monkeypatch):
+    content = (
+        "class GatewayStartupMixin:\n"
+        "    async def _redeliver_claimed_obligations(\n"
+        "        self, row, adapter, content, metadata, relay\n"
+        "    ):\n"
+        "        send = (send_relay_obligation(self, adapter, row, content, metadata) if relay else\n"
+        "                adapter.send(chat_id=row['chat_id'], content=content, metadata=metadata))\n"
+        "        result = await send\n"
+        "        return result\n"
+    )
+
+    patched = patcher._apply_native_redelivery_patch(content)
+
+    ast.parse(patched)
+    assert "if not relay:" in patched
+    assert patcher._apply_native_redelivery_patch(patched) == patched
+    assert patcher._remove_simple_owned_patch(
+        patched,
+        patcher.NATIVE_REDELIVERY_PATCH_BEGIN,
+        patcher.NATIVE_REDELIVERY_PATCH_END,
+        patcher._render_native_redelivery_hook_block,
+        "native redelivery patch markers",
+    ) == content
+
+    from hermes_feishu_card import hook_runtime
+
+    events = []
+
+    async def prepare(**kwargs):
+        events.append(("prepare", kwargs["obligation_id"]))
+
+    async def relay_send(runner, adapter, row, content, metadata):
+        events.append(("relay", row["obligation_id"], content))
+        return "relayed"
+
+    monkeypatch.setattr(hook_runtime, "prepare_native_handoff_recovery", prepare)
+    namespace = {"send_relay_obligation": relay_send}
+    exec(compile(patched, "<v108-run-startup-relay>", "exec"), namespace)
+    runner = namespace["GatewayStartupMixin"]()
+    result = asyncio.run(
+        runner._redeliver_claimed_obligations(
+            {"obligation_id": "obligation-108", "chat_id": "oc_108"},
+            None,
+            "recovered final",
+            None,
+            True,
+        )
+    )
+
+    assert result == "relayed"
+    assert events == [("relay", "obligation-108", "recovered final")]
 
 
 def test_current_startup_installs_feishu_route_wrapper_before_boot_notifications():
