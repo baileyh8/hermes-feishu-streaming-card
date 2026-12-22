@@ -1128,7 +1128,17 @@ def _apply_native_redelivery_patch(content: str) -> str:
         begin_index, end_index = owned_block
         indent = _leading_whitespace(_strip_line_ending(lines[begin_index]))
         newline = _line_ending(lines[begin_index]) or _detect_newline(content)
-        expected = _render_native_redelivery_hook_block(indent, newline)
+        guard_relay = False
+        tree = _parse_content(content)
+        func = (_find_gateway_runner_method(tree, "_redeliver_claimed_obligations")
+                or _find_gateway_runner_method(tree, "_redeliver_pending_obligations"))
+        if func is not None:
+            found = _find_redelivery_adapter_send(func)
+            if found is not None:
+                guard_relay = found[1]
+        expected = _render_native_redelivery_hook_block(
+            indent, newline, guard_relay=guard_relay,
+        )
         if lines[begin_index : end_index + 1] == expected:
             return content
         return "".join(lines[:begin_index] + expected + lines[end_index + 1 :])
@@ -1138,14 +1148,17 @@ def _apply_native_redelivery_patch(content: str) -> str:
             or _find_gateway_runner_method(tree, "_redeliver_pending_obligations"))
     if func is None:
         return content
-    send = _find_redelivery_adapter_send(func)
-    if send is None or send.lineno is None:
+    found = _find_redelivery_adapter_send(func)
+    if found is None or found[0].lineno is None:
         return content
+    send, guard_relay = found
     lines = content.splitlines(keepends=True)
     insert_at = send.lineno - 1
     indent = _line_indent(lines, insert_at)
     newline = _line_ending(lines[insert_at]) or _detect_newline(content)
-    hook = _render_native_redelivery_hook_block(indent, newline)
+    hook = _render_native_redelivery_hook_block(
+        indent, newline, guard_relay=guard_relay,
+    )
     return "".join(lines[:insert_at] + hook + lines[insert_at:])
 
 
@@ -2581,7 +2594,26 @@ def _find_redelivery_adapter_send(func):
             )
         ):
             matches.append(node)
-    return matches[0] if len(matches) == 1 else None
+    if len(matches) == 1:
+        return matches[0], False
+    if matches:
+        return None
+    expected_send = ast.parse(
+        "send = (send_relay_obligation(self, adapter, row, content, metadata) if relay else "
+        "adapter.send(chat_id=row['chat_id'], content=content, metadata=metadata))"
+    ).body[0]
+    expected_result = ast.parse("result = await send").body[0]
+    assignments = [
+        node for node in ast.walk(func)
+        if isinstance(node, ast.Assign) and ast.dump(node) == ast.dump(expected_send)
+    ]
+    results = [
+        node for node in ast.walk(func)
+        if isinstance(node, ast.Assign) and ast.dump(node) == ast.dump(expected_result)
+    ]
+    if len(assignments) == len(results) == 1 and assignments[0].lineno < results[0].lineno:
+        return assignments[0], True
+    return None
 
 
 def _find_recovered_watcher_drain(func):
@@ -2661,6 +2693,10 @@ def _find_simple_owned_patch(
             _render_v462_queued_followup_hook_block(indent, newline),
             _render_v468_queued_followup_hook_block(indent, newline),
         ])
+    if renderer is _render_native_redelivery_hook_block:
+        expected_blocks.append(
+            _render_native_redelivery_hook_block(indent, newline, guard_relay=True)
+        )
     if renderer is _render_status_hook_block:
         expected_blocks.extend([
             _render_status_binding_hook_block(indent, newline),
@@ -4439,11 +4475,15 @@ def _render_command_card_startup_hook_block(indent: str, newline: str):
     ]
 
 
-def _render_native_redelivery_hook_block(indent: str, newline: str):
-    inner_indent = _child_indent(indent)
+def _render_native_redelivery_hook_block(
+    indent: str, newline: str, *, guard_relay: bool = False,
+):
+    try_indent = _child_indent(indent) if guard_relay else indent
+    inner_indent = _child_indent(try_indent)
     return [
         f"{indent}{NATIVE_REDELIVERY_PATCH_BEGIN}{newline}",
-        f"{indent}try:{newline}",
+        *([f"{indent}if not relay:{newline}"] if guard_relay else []),
+        f"{try_indent}try:{newline}",
         (
             f"{inner_indent}from hermes_feishu_card.hook_runtime "
             f"import prepare_native_handoff_recovery as _hfc_prepare_native_handoff_recovery{newline}"
@@ -4456,7 +4496,7 @@ def _render_native_redelivery_hook_block(indent: str, newline: str):
         f"{inner_indent}    original_content=row.get(\"content\"),{newline}",
         f"{inner_indent}    thread_id=row.get(\"thread_id\") or \"\",{newline}",
         f"{inner_indent}){newline}",
-        *_render_hook_exception_handler(indent, newline),
+        *_render_hook_exception_handler(try_indent, newline),
         f"{indent}{NATIVE_REDELIVERY_PATCH_END}{newline}",
     ]
 
@@ -5115,15 +5155,50 @@ def _render_stale_interrupted_hook_block(indent, newline):
     ]
 
 
+def _find_stale_interrupted_location_v108(handler, lines, peer_sources=None):
+    """Accept v1.0.8's exact nested LOCAL stale-reply settle before the discard call."""
+    if handler is None:
+        return None
+    expected = ast.parse(
+        "if not self._is_session_run_current(_quick_key, run_generation):\n"
+        "    if source.platform == Platform.LOCAL:\n"
+        "        await settle_stale_local_reply(self, agent_result, prepared.persist_user_display_kind, event.reply_expected)\n"
+        "    self._hmwa_discard_stale_result(source, _quick_key, run_generation)\n"
+        "    return None\n"
+    ).body[0]
+    guards = [node for node in ast.walk(handler)
+              if isinstance(node, ast.If) and ast.dump(node) == ast.dump(expected)]
+    if len(guards) != 1:
+        return None
+    nested = guards[0].body[0]
+    discard = guards[0].body[1]
+    normalized = list(lines)
+    for index in range(nested.lineno - 1, nested.end_lineno):
+        line = normalized[index]
+        normalized[index] = "\n" if line.endswith(("\n", "\r")) else ""
+    normalized_tree = ast.parse("".join(normalized))
+    location = find_stale_interrupted_location(
+        _find_handler_node(normalized_tree), lines, peer_sources=peer_sources,
+    )
+    if location is None or location[0] != discard.lineno - 1:
+        raise ValueError("stale result discard contract changed")
+    return location
+
+
 def _apply_stale_interrupted_patch(content, peer_sources=None):
     """Observe only the exact discarded result; never infer stop from a command."""
     content = _remove_simple_owned_patch(
         content, STALE_INTERRUPTED_PATCH_BEGIN, STALE_INTERRUPTED_PATCH_END,
         _render_stale_interrupted_hook_block, "stale interrupted patch markers")
     lines = content.splitlines(keepends=True)
-    location = find_stale_interrupted_location(
-        _find_handler_node(_parse_content(content)), lines, peer_sources=peer_sources,
+    handler = _find_handler_node(_parse_content(content))
+    location = _find_stale_interrupted_location_v108(
+        handler, lines, peer_sources=peer_sources,
     )
+    if location is None:
+        location = find_stale_interrupted_location(
+            handler, lines, peer_sources=peer_sources,
+        )
     if location is None:
         return content
     index, indent = location

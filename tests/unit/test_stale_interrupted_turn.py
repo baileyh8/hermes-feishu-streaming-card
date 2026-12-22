@@ -217,3 +217,29 @@ def test_cli_upgrade_old_owned_hooks_and_uninstall_exactly(tmp_path, monkeypatch
     assert cli.main(["uninstall", "--hermes-dir", str(root), "--yes"]) == 0
     assert {name: (root / name).read_bytes() for name in before} == before
     assert not list(root.rglob("*.hermes_feishu_card.bak"))
+
+
+def test_v108_stale_interrupted_hook_follows_local_settle_and_precedes_discard():
+    from hermes_feishu_card.install.source_layout import read_peer_contract_sources
+    from tests.integration.test_v108_source_binding import pinned_v108_root
+
+    root = pinned_v108_root()
+    source = (root / "gateway/run_turn.py").read_text(encoding="utf-8")
+    peers = read_peer_contract_sources(root)
+
+    patched = patcher._apply_stale_interrupted_patch(source, peer_sources=peers)
+    lines = patched.splitlines()
+    settle = next(index for index, line in enumerate(lines)
+                  if "await settle_stale_local_reply(" in line)
+    begin = next(index for index, line in enumerate(lines)
+                 if line.strip() == patcher.STALE_INTERRUPTED_PATCH_BEGIN)
+    end = next(index for index, line in enumerate(lines)
+               if line.strip() == patcher.STALE_INTERRUPTED_PATCH_END)
+    discard = next(index for index, line in enumerate(lines)
+                   if "self._hmwa_discard_stale_result(" in line)
+
+    assert settle < begin < end < discard
+    begin_indent = len(lines[begin]) - len(lines[begin].lstrip())
+    discard_indent = len(lines[discard]) - len(lines[discard].lstrip())
+    assert begin_indent == discard_indent
+    assert patcher._apply_stale_interrupted_patch(patched, peer_sources=peers) == patched

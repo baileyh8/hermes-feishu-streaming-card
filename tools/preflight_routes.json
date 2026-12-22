@@ -883,6 +883,10 @@
       "install",
       "install_transactions"
     ],
+    "hermes_feishu_card/install/_writer_108.py": [
+      "install",
+      "install_transactions"
+    ],
     "hermes_feishu_card/install/_writer_102.py": [
       "install",
       "install_transactions"
