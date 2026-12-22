@@ -641,14 +641,31 @@ def _on_stack(code: CodeType | None) -> bool:
 
 def _claim_frame(ingress: ModuleType) -> dict[str, Any] | None:
     frame = inspect.currentframe()
+    claim: dict[str, Any] | None = None
+    claimed: dict[str, Any] | None = None
     try:
+        claimed_code = getattr(
+            getattr(ingress, "_execute_claimed", None), "__code__", None
+        )
         while frame is not None:
-            if frame.f_code is ingress.execute_admission.__code__:
-                return dict(frame.f_locals)
+            code = frame.f_code
+            if code is ingress.execute_admission.__code__:
+                claim = dict(frame.f_locals)
+            elif claimed_code is not None and code is claimed_code:
+                claimed = dict(frame.f_locals)
             frame = frame.f_back
     finally:
         del frame
-    return None
+    if claim is not None and claim.get("event") is None and claimed is not None:
+        # Hermes v1.0.8 moved the admitted event into _execute_claimed; borrow
+        # it onto the execute_admission claim so identity checks still prove it.
+        claim = dict(claim)
+        claim["event"] = claimed.get("event")
+    if claim is not None and claim.get("event") is not None:
+        return claim
+    if claimed is not None and claimed.get("event") is not None:
+        return claimed
+    return claim
 
 
 def _authority_store(authority: Any, *, persistence_mode: bool) -> Any:
