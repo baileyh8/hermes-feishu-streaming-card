@@ -4,6 +4,8 @@
 
 | 版本 | 重点 |
 |---|---|
+| [v5.0.40](release-notes-v5.0.40.md) | [#594](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/594) · [#598](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/598) |
+| [v5.0.30](release-notes-v5.0.30.md) | 修复普通飞书正文误判为系统通知、跨轮续卡与 macOS/Linux PM 管理 CLI 恢复 |
 | [v5.0.39](release-notes-v5.0.39.md) | [#590](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/590) |
 | [v5.0.29](release-notes-v5.0.29.md) | 按会话类型/单群配置 `suppressed_notice_kinds` 静默抑制系统通知卡（含中英文自我改进通知） |
 | [v5.0.38](release-notes-v5.0.38.md) | [#588](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/588) |

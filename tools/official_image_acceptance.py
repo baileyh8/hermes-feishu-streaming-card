@@ -88,6 +88,13 @@ class ImageSpec:
 
 
 IMAGE_SPECS: dict[str, ImageSpec] = {
+    "v1.0.8": ImageSpec(
+        "v1.0.8",
+        "a6a705983d77be85fa50121eb5f7768f4f6c321d",
+        "sha256:9e2becbb852d515be0261ae813bffbfc5bd0389446e90e7518f93b4d58be90a0",
+        "sha256:af1611237ddaaa744f9f1f2633174f133f5992baf0a770b5fc4c312b4d4f2b36",
+        1443937339,
+    ),
     "v1.0.0": ImageSpec(
         "v1.0.0",
         "2e0157dd930767521e3f9ed1a7f61a7b59a0576d",
@@ -228,6 +235,7 @@ CONFIG_MIGRATION_TARGETS[IMAGE_SPECS["v1.0.4"].source_sha] = 59
 CONFIG_MIGRATION_TARGETS[IMAGE_SPECS["v1.0.2"].source_sha] = 57
 CONFIG_MIGRATION_TARGETS[IMAGE_SPECS["v1.0.1"].source_sha] = 57
 CONFIG_MIGRATION_TARGETS[IMAGE_SPECS["v1.0.0"].source_sha] = 57
+CONFIG_MIGRATION_TARGETS[IMAGE_SPECS["v1.0.8"].source_sha] = 60
 CONFIG_MIGRATION_SOURCE_SHAS = frozenset(CONFIG_MIGRATION_TARGETS)
 MIN_MIGRATED_CONFIG_VERSION = 52
 

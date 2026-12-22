@@ -44,6 +44,7 @@ def _wheel(path: Path) -> Path:
 
 def test_image_matrix_is_pinned_and_includes_0222():
     assert set(acceptance.IMAGE_SPECS) == {
+        "v1.0.8",
         "v1.0.0",
         "v1.0.1",
         "v1.0.2",
