@@ -1,5 +1,11 @@
 # Changelog
 
+## V5.0.40
+
+- 5.0.38/5.0.39:  base-hook-unavailable  on Python 3.14 —  _code_shape  compares raw  co_flags  (CO_METHOD / CO_HAS_DOCSTRING), cards never finalize and a duplica ([#594](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/594))
+- Support the official Hermes v1.0.8 source for installation and card delivery. Modified source still requires verification. ([#598](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/598))
+
+
 ## V5.0.39
 
 - Support the official Hermes v1.0.0 source for installation and card delivery. Modified source still requires verification. ([#590](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/590))

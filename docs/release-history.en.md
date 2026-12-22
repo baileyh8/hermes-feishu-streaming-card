@@ -4,6 +4,8 @@
 
 | Version | Highlights |
 |---|---|
+| [v5.0.40](release-notes-v5.0.40.en.md) | [#594](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/594) · [#598](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/598) |
+| [v5.0.30](release-notes-v5.0.30.en.md) | Fixes misclassified Feishu replies, continuation cards across turns, and PM management CLI recovery on macOS/Linux |
 | [v5.0.39](release-notes-v5.0.39.en.md) | [#590](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/590) |
 | [v5.0.29](release-notes-v5.0.29.en.md) | Opt-in per-chat `suppressed_notice_kinds` for non-conversation system notices (including localized self-improvement) |
 | [v5.0.38](release-notes-v5.0.38.en.md) | [#588](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/588) |
