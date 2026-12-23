@@ -979,6 +979,9 @@ SYNC_DECORATED_104 = SYNC_DECORATED_103
 OPTIONAL_MODULES_104 = OPTIONAL_MODULES_103
 FUNCTIONS_108 = {
     **FUNCTIONS_104,
+    "gateway.session_ingress": (
+        *FUNCTIONS_104["gateway.session_ingress"], "_execute_claimed",
+    ),
     "gateway.session_authority": (
         *FUNCTIONS_104["gateway.session_authority"],
         "SessionAuthority._drain", "SessionAuthority._run_claimed",
