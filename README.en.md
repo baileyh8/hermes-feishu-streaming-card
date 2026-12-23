@@ -470,16 +470,16 @@ Thanks to [mingyangtech666](https://github.com/mingyangtech666) for the external
 
 Thanks to [mouyong](https://github.com/mouyong) for the PM launcher and official-image installation evidence in Issue #462. Report evidence is credited separately from Git code authorship.
 
-Contributors to v5.0.40 · hfc-rsi-baileyh8 bot, baileyh8, Bailey
+Contributors to v5.0.34 · hfc-rsi-baileyh8 bot, baileyh8, Bailey
 
-Contributors to v5.0.40 · hfc-rsi-baileyh8 bot
+Contributors to v5.0.35 · hfc-rsi-baileyh8 bot
 
-Contributors to v5.0.40 · hfc-rsi-baileyh8 bot
+Contributors to v5.0.36 · hfc-rsi-baileyh8 bot
 
-Contributors to v5.0.40 · hfc-rsi-baileyh8 bot
+Contributors to v5.0.37 · hfc-rsi-baileyh8 bot
 
-Contributors to v5.0.40 · hfc-rsi-baileyh8 bot
+Contributors to v5.0.38 · hfc-rsi-baileyh8 bot
 
-Contributors to v5.0.40 · hfc-rsi-baileyh8 bot
+Contributors to v5.0.39 · hfc-rsi-baileyh8 bot
 
-Contributors to v5.0.40 · hfc-rsi-baileyh8 bot
+Contributors to v5.0.40 · Report and diagnosis [DMarshall0114](https://github.com/baileyh8/hermes-feishu-streaming-card/issues/592#issuecomment-7804435484) ([#592](https://github.com/baileyh8/hermes-feishu-streaming-card/issues/592)) · Implementation hfc-rsi-baileyh8[bot] ([#594](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/594))
