@@ -464,16 +464,16 @@ HFC 采用 **sidecar-only** 架构：Hermes 运行任务，安装器管理必要
 
 感谢 [mouyong](https://github.com/mouyong) 在 Issue #462 提供 PM 启动目录及官方容器安装对照证据；问题证据与代码作者身份分别记录。
 
-本期贡献者 v5.0.40 · hfc-rsi-baileyh8 bot, baileyh8, Bailey
+本期贡献者 v5.0.34 · hfc-rsi-baileyh8 bot, baileyh8, Bailey
 
-本期贡献者 v5.0.40 · hfc-rsi-baileyh8 bot
+本期贡献者 v5.0.35 · hfc-rsi-baileyh8 bot
 
-本期贡献者 v5.0.40 · hfc-rsi-baileyh8 bot
+本期贡献者 v5.0.36 · hfc-rsi-baileyh8 bot
 
-本期贡献者 v5.0.40 · hfc-rsi-baileyh8 bot
+本期贡献者 v5.0.37 · hfc-rsi-baileyh8 bot
 
-本期贡献者 v5.0.40 · hfc-rsi-baileyh8 bot
+本期贡献者 v5.0.38 · hfc-rsi-baileyh8 bot
 
-本期贡献者 v5.0.40 · hfc-rsi-baileyh8 bot
+本期贡献者 v5.0.39 · hfc-rsi-baileyh8 bot
 
-本期贡献者 v5.0.40 · hfc-rsi-baileyh8 bot
+本期贡献者 v5.0.40 · 报告与诊断 [DMarshall0114](https://github.com/baileyh8/hermes-feishu-streaming-card/issues/592#issuecomment-7804435484) ([#592](https://github.com/baileyh8/hermes-feishu-streaming-card/issues/592)) · 代码实现 hfc-rsi-baileyh8[bot] ([#594](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/594))
