@@ -4,6 +4,8 @@
 
 | Version | Highlights |
 |---|---|
+| [v5.0.41](release-notes-v5.0.41.en.md) | [#603](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/603) |
+| [v5.0.31](release-notes-v5.0.31.en.md) | Hermes v0.23.4 compatibility (schema 54 / `Persistence`), streamed interim-commentary deduplication, and macOS CI fixture-git fix |
 | [v5.0.40](release-notes-v5.0.40.en.md) | [#594](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/594) · [#598](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/598) |
 | [v5.0.30](release-notes-v5.0.30.en.md) | Fixes misclassified Feishu replies, continuation cards across turns, and PM management CLI recovery on macOS/Linux |
 | [v5.0.39](release-notes-v5.0.39.en.md) | [#590](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/590) |
