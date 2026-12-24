@@ -22,6 +22,8 @@ python tools/preflight.py --suite full
 
 `focused` 默认按相对 `HEAD` 的暂存、未暂存及新增文件选择测试；`--base origin/main` 还包含当前分支已提交改动。删除同样参与选择，重命名按旧路径删除和新路径新增处理；删除的测试会要求明确选择替代矩阵，不能静默略过。也可重复指定 `--module runtime|render|appearance|quota|config|install|process|docs|preflight|ci`。未知改动或没有匹配测试时会提示显式选择模块，不会偷偷扩成全量。聚焦选择只是起点；复杂改动仍按 [维护指南](wiki/maintenance-guide.md) 增加相关矩阵。发布前必须具备精确提交的完整 CI 证据，不要求同时重复一套本地全量。
 
+从 fork 提交 PR 时，先用 `git remote -v` 确认目标仓库。若 `origin` 指向自己的 fork，`upstream` 指向目标仓库，先运行 `git fetch upstream main`，再运行 `git merge-base HEAD upstream/main`。将输出的提交哈希用作上例中 `--base` 的值。预检直接比较指定提交和工作区，目标分支在分叉后的其他改动也可能触发无关测试。浅克隆若找不到共同祖先，请先补全相关历史再重试。
+
 固定源码通过 `HFC_FIXED_TAG_SOURCE_ROOT` 指定，默认与现有测试一致。必须是包含 `.git` 的完整 Git checkout，Git 根目录必须与指定目录一致，HEAD 必须等于仓库内 provenance 的 commit，且暂存区、工作区和未跟踪文件均干净。工具还只读核对 provenance 的 SHA256，不下载、修复或修改该目录。仅解压官方 tag 的 tarball/zip，即使所有摘要相同，也不能替代 Git checkout：native capability 测试需要从它克隆并验证精确 commit。缺失返回 `missing`，摘要不同返回 `digest_mismatch`，没有 Git 信息返回 `git_checkout_required`，目录不匹配返回 `git_root_mismatch`，提交不匹配返回 `commit_mismatch`，本地改动返回 `dirty`。任一未验证状态使 check-only 返回 `incomplete`；需要 fixture 的测试和 `full` 会阻断，不能把缺环境当通过。不需要 fixture 的聚焦测试仍可执行，成功时整体为 `partial`，其 `pytest` 结果单独记录。
 
 每次测试使用独立私有用户 home、HFC state 和 pytest 临时目录。测试子进程清除继承的 `HERMES_*`、`HFC_*`、`FEISHU_*`、`LARK_*` 覆盖，再注入私有 `HOME/USERPROFILE`、HFC state 和指定固定源码 fixture；不强制设置 `HERMES_HOME`、源码或配置路径，默认目标自然落在私有 home，安装测试仍可显式选择自己的目标。固定源码只供显式 fixture 测试读取，不作为默认可写 operations 目标。不会修改全局环境。原始 pytest 输出保存在本机私有日志，位置只写 stderr。stdout 是可分享 JSON，只含来源类别、相对测试路径、计数和退出码，不含绝对私有路径、凭据或原始异常。退出码 `0` 表示所请求检查/测试成功，`2` 表示前置检查不完整；pytest 失败保留它的退出码，详见 JSON 中的 `reason` 与 `pytest.exit_code`。
