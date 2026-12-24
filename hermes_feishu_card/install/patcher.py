@@ -4804,9 +4804,10 @@ def _approval_callback_name(content, peer_sources=None):
     notifiers = [n for n in runner.body if isinstance(n, ast.FunctionDef)
                  and n.name == "_approval_notify_sync"]
     calls = [n for n in ast.walk(runner) if isinstance(n, ast.Call)
-             and _same_expression(n.func, "register_gateway_notify")]
+             and _is_register_gateway_notify_call(n)]
     expected_call = ast.parse("register_gateway_notify(session_key, self._approval_notify_sync)").body[0].value
     transport_call = ast.parse("register_gateway_notify(session_key, approval_transport(self))").body[0].value
+    transport_call_110 = ast.parse("gate.register_gateway_notify(session_key, notify)").body[0].value
     notify_ok = (
         len(renderers) == 1 and len(notifiers) == 1
         and ast.dump(notifiers[0]) == ast.dump(expected)
@@ -4816,7 +4817,41 @@ def _approval_callback_name(content, peer_sources=None):
         return "_render_approval_sync"
     if notify_ok and ast.dump(calls[0]) == ast.dump(transport_call) and _approval_transport_is_verified(runner, calls[0], peer_sources):
         return "_render_approval_sync"
+    if notify_ok and ast.dump(calls[0]) == ast.dump(transport_call_110) and _approval_transport_is_verified(runner, calls[0], peer_sources):
+        return "_render_approval_sync"
     raise ValueError("extracted approval generation/notify contract changed")
+
+
+def _is_register_gateway_notify_call(node) -> bool:
+    """v1.0.x calls the bare name; v1.1.0 calls it through the approval gate module."""
+    return any(_same_expression(node.func, form) for form in
+               ("register_gateway_notify", "gate.register_gateway_notify"))
+
+
+def _approval_transport_binding_110(runner, call, expected_import) -> bool:
+    """v1.1.0: the transport is imported, assigned to ``notify``, and registered under ``gate._lock``."""
+    holders = [m for m in runner.body if isinstance(m, ast.FunctionDef)
+               and m.name == "_run_conversation_with_approval"]
+    if len(holders) != 1:
+        return False
+    method = holders[0]
+    if sum(ast.dump(node) == expected_import for node in method.body) != 1:
+        return False
+    assigned = [
+        node for node in method.body
+        if isinstance(node, ast.Assign) and len(node.targets) == 1
+        and isinstance(node.targets[0], ast.Name) and node.targets[0].id == "notify"
+        and ast.dump(node.value) == ast.dump(
+            ast.parse("approval_transport(self)", mode="eval").body)
+    ]
+    if len(assigned) != 1:
+        return False
+    return any(
+        isinstance(node, ast.With)
+        and any(_same_expression(item.context_expr, "gate._lock") for item in node.items)
+        and any(inner is call for inner in ast.walk(node))
+        for node in ast.walk(method)
+    )
 
 
 def _approval_transport_is_verified(runner, call, peer_sources) -> bool:
@@ -4825,12 +4860,17 @@ def _approval_transport_is_verified(runner, call, peer_sources) -> bool:
     expected_import = ast.dump(ast.parse(
         "from gateway.run_turn_runner_approval_transport import approval_transport"
     ).body[0])
-    bound_at_call = any(
-        ast.dump(previous) == expected_import and isinstance(current, ast.Expr)
-        and current.value is call
-        for method in runner.body if isinstance(method, ast.FunctionDef)
-        for previous, current in zip(method.body, method.body[1:])
-    )
+    if _same_expression(call.func, "gate.register_gateway_notify"):
+        bound_at_call = _approval_transport_binding_110(runner, call, expected_import)
+        templates = (_VERIFIED_APPROVAL_TRANSPORT_110,)
+    else:
+        bound_at_call = any(
+            ast.dump(previous) == expected_import and isinstance(current, ast.Expr)
+            and current.value is call
+            for method in runner.body if isinstance(method, ast.FunctionDef)
+            for previous, current in zip(method.body, method.body[1:])
+        )
+        templates = (_VERIFIED_APPROVAL_TRANSPORT, _VERIFIED_APPROVAL_TRANSPORT_102)
     if not bound_at_call or not peer_sources or target not in peer_sources:
         return False
     try:
@@ -4839,7 +4879,7 @@ def _approval_transport_is_verified(runner, call, peer_sources) -> bool:
         return False
     body = tree.body[1:] if ast.get_docstring(tree) is not None else tree.body
     expected = []
-    for template in (_VERIFIED_APPROVAL_TRANSPORT, _VERIFIED_APPROVAL_TRANSPORT_102):
+    for template in templates:
         parsed = ast.parse(template)
         expected.append(
             parsed.body[1:] if ast.get_docstring(parsed) is not None else parsed.body
@@ -4909,6 +4949,105 @@ def approval_transport(turn):
         notify.background_notify = background_notify
     return notify
 '''
+_VERIFIED_APPROVAL_TRANSPORT_110 = '''
+"""The approval notifier a gateway turn registers, and the transport its background children keep.
+
+A background ``delegate_task`` child outlives the turn that dispatched it, and that turn's ``finally``
+unregisters the session's notifier (#133514). ``approval.notify_lease.acquire`` takes
+``background_notify`` at dispatch, so the child's later approval still reaches the chat it came from:
+rendered through the adapter that answers that chat when the prompt is raised (the turn's own
+resolver), never through the finished turn's stream or typing state, and never projected onto its
+canonical execution generation, which has settled by then and would refuse it.
+
+``background_notify.tell`` sends one plain line to the same chat: what became of jobs a card allowed
+(``tools/cronjob_turn_proposals.py::_tell_user``). A destination the connector refused gets no such line.
+"""
+import logging
+from typing import Any
+
+from gateway.turn_context import TurnContext
+
+logger = logging.getLogger(__name__)
+
+
+async def _send_line(ctx, text: str) -> None:
+    """One display-only line to the chat of *ctx*: no turn, no transcript row."""
+    from gateway.bot_peer_notices import automatic_notices_allowed  # health: allow PLC0415 -- loads with the gateway
+    from gateway.run import _interim_metadata, _redact_approval_command  # health: allow PLC0415 -- run imports us
+    adapter = ctx._status_adapter
+    if adapter is None or not automatic_notices_allowed(ctx.source):
+        return
+    try:
+        result = await adapter.send(ctx._status_chat_id, _redact_approval_command(text),
+                                    metadata=_interim_metadata(ctx._status_thread_metadata))
+        if not result.success:
+            logger.warning("Job outcome line was not delivered to the chat: %s", result.error)
+    except Exception:  # health: allow BLE001 -- the jobs are settled either way, and the model's note says so
+        logger.warning("Job outcome line was not delivered to the chat", exc_info=True)
+
+
+def approval_transport(turn):
+    from gateway.run_turn_progress import local_viewer_turn
+    from gateway.session_context import NON_MESSAGING_SESSION_SURFACES
+    from gateway.run_turn_runner import TurnRunner, _ExecApprovalDeclined
+    # The closure below must not keep the finished turn alive: capture what it needs, not the turn.
+    ctx, runner = turn._ctx, getattr(turn, "_runner", None)
+    origin = TurnContext(
+        session_key=ctx.session_key, session_id=ctx.session_id, source=ctx.source,
+        _loop_for_step=ctx._loop_for_step, _status_chat_id=ctx._status_chat_id,
+        _status_thread_metadata=dict(ctx._status_thread_metadata or {}),
+        _status_adapter_pinned=ctx._status_adapter_pinned,
+        _status_adapter_resolver=ctx._status_adapter_resolver,
+        _run_still_current=lambda: True,
+    )
+    # No ``TurnRunner.__init__``: it binds the turn's canonical owner (authority + generation), which a
+    # background prompt must never use. ``_render_approval_sync`` reads only ``_ctx`` and ``_schedule``,
+    # and its timeout notice follows this context, so it fires even after a newer turn has started.
+    presenter: Any = TurnRunner.__new__(TurnRunner)
+    presenter._runner, presenter._ctx = runner, origin
+
+    def notify(data):
+        turn._approval_notify_sync(data)
+
+    refused = False
+
+    def background_notify(data):
+        nonlocal refused
+        if origin._status_adapter is None:
+            raise RuntimeError("Approval notification unavailable: no chat can show this prompt")
+        try:
+            presenter._render_approval_sync(data, background=True)
+        except _ExecApprovalDeclined:
+            refused = True
+            raise
+
+    def tell(text):
+        if not refused:
+            presenter._schedule(_send_line(origin, text), "Job outcome line scheduling error")
+    background_notify.tell = tell  # ty: ignore[unresolved-attribute]  # read by tools/cronjob_turn_proposals.py
+
+    generation, route = getattr(ctx, "run_generation", None), ctx.session_key or ""
+
+    def after_reply(callback) -> bool:
+        """Run *callback* once this turn's reply is delivered (the adapter's post-delivery slot, the one
+        a usage-limit offer uses), so a card raised for the finished turn lands under its answer."""
+        register = getattr(origin._status_adapter, "register_post_delivery_callback", None)
+        if not route or not callable(register):
+            return False
+        register(route, callback, generation=generation)
+        return True
+
+    # Only a chat platform can show a prompt once the turn is gone. API/webhook runs answer through
+    # their own run, and a local viewer's prompts ride the turn's canonical stream: publishing no
+    # transport there makes a later child request fail closed instead of parking where nobody looks.
+    platform = getattr(getattr(ctx.source, "platform", None), "value", "")
+    if str(platform or "") not in NON_MESSAGING_SESSION_SURFACES and not local_viewer_turn(turn):
+        notify.background_notify = background_notify
+        notify.after_reply = after_reply  # ty: ignore[missing-attribute]  # read by tools/cronjob_turn_proposals.py
+    return notify
+'''
+
+
 _VERIFIED_APPROVAL_TRANSPORT_102 = '''
 """The approval notifier a gateway turn registers, and the transport its background children keep.
 
