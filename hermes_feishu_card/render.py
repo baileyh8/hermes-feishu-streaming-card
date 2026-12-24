@@ -616,7 +616,9 @@ def _render_card_unchecked(
     }
     if mapped_styles:
         card["config"]["style"] = {"text_size": mapped_styles}
-    if not native_reply_completed:
+    # Cron deliveries are reports, not chat turns: the status header (bot name +
+    # "本轮回复结束") adds no information and only repeats what the footer says.
+    if not native_reply_completed and session.delivery_kind != "cron":
         card["header"] = header
     legacy_fallback_card = None
     if _uses_legacy_callback_card(session, interaction_mode=interaction_mode):
