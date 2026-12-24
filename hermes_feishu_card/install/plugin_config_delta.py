@@ -356,6 +356,26 @@ def _set_sequence(text: str, path: tuple[str, ...], add: bool, old: Document) ->
     return _replace(text, start, end, "")
 
 
+def _fold_mapping(text: str, document: Document, path: tuple[str, ...]) -> str:
+    """Keep a block mapping that predates the official enable as ``key: {}``.
+
+    Its other members were removed by the user afterwards: copying the preimage
+    would revive them and dropping the key would leave a null value.
+    """
+    if _lookup(document.root, path).flow_style:
+        raise ConfigDeltaRefused("flow mapping edit is ambiguous")
+    span = _span(document, path)
+    if span is None:
+        raise ConfigDeltaRefused("mapping key location is ambiguous")
+    parent = _lookup(document.root, path[:-1])
+    key = next(k for k, _ in parent.value if k.value == path[-1])
+    removed = text[slice(*span)]
+    if "#" in removed:
+        raise ConfigDeltaRefused("owned section contains comments")
+    ending = removed[len(removed.rstrip("\r\n")):]
+    return _replace(text, *span, text[span[0]:key.end_mark.index] + ": {}" + ending)
+
+
 def restore_bytes(before: bytes, current: bytes, receipt: Any) -> bytes:
     state = classify(before, current, receipt)
     if state == "restored":
@@ -412,9 +432,17 @@ def restore_bytes(before: bytes, current: bytes, receipt: Any) -> bytes:
                 and len(entries_node.value) == 1 and isinstance(entry_node, yaml.MappingNode)
                 and len(entry_node.value) == 1):
             text = _remove_pair(text, entries_path)
+        elif (isinstance(old_entries_node, yaml.MappingNode) and old_entries_node.value
+              and old_entry_node is None and isinstance(entries_node, yaml.MappingNode)
+              and len(entries_node.value) == 1 and isinstance(entry_node, yaml.MappingNode)
+              and len(entry_node.value) == 1):
+            text = _fold_mapping(text, current_doc, entries_path)
         elif (_lookup(old.root, entry_path) is None and isinstance(entry_node, yaml.MappingNode)
               and len(entry_node.value) == 1):
             text = _remove_pair(text, entry_path)
+        elif (isinstance(old_entry_node, yaml.MappingNode) and old_entry_node.value
+              and isinstance(entry_node, yaml.MappingNode) and len(entry_node.value) == 1):
+            text = _fold_mapping(text, current_doc, entry_path)
         else:
             text = _remove_pair(text, override_path)
     elif old_entry["allow_tool_override"] is not False:
