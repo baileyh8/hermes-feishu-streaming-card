@@ -415,6 +415,7 @@ def _detect_admission_completion(root: Path, base: str) -> tuple[bool, str] | No
         CORE_HASHES_104,
         CORE_HASHES_108,
         CORE_HASHES_110,
+        CORE_HASHES_111,
         CORE_HASHES_101,
         CORE_HASHES_102,
         CORE_HASHES_100,
@@ -430,6 +431,7 @@ def _detect_admission_completion(root: Path, base: str) -> tuple[bool, str] | No
         SOURCE_HASHES_104,
         SOURCE_HASHES_108,
         SOURCE_HASHES_110,
+        SOURCE_HASHES_111,
         SOURCE_HASHES_102,
         SOURCE_HASHES_100,
         source_bytes,
@@ -460,6 +462,8 @@ def _detect_admission_completion(root: Path, base: str) -> tuple[bool, str] | No
     if hashes == CORE_HASHES_108 and source_bytes(root, SOURCE_HASHES_108) is None:
         return False, "unsupported-source"
     if hashes == CORE_HASHES_110 and source_bytes(root, SOURCE_HASHES_110) is None:
+        return False, "unsupported-source"
+    if hashes == CORE_HASHES_111 and source_bytes(root, SOURCE_HASHES_111) is None:
         return False, "unsupported-source"
     if hashes == CORE_HASHES_101 and source_bytes_101(root) is None:
         return False, "unsupported-source"

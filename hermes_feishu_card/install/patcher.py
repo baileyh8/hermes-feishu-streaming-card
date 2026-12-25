@@ -4823,13 +4823,13 @@ def _approval_callback_name(content, peer_sources=None):
 
 
 def _is_register_gateway_notify_call(node) -> bool:
-    """v1.0.x calls the bare name; v1.1.0 calls it through the approval gate module."""
+    """v1.0.x calls the bare name; v1.1.0/v1.1.1 call it through the approval gate module."""
     return any(_same_expression(node.func, form) for form in
                ("register_gateway_notify", "gate.register_gateway_notify"))
 
 
 def _approval_transport_binding_110(runner, call, expected_import) -> bool:
-    """v1.1.0: the transport is imported, assigned to ``notify``, and registered under ``gate._lock``."""
+    """v1.1.0/v1.1.1: the transport is imported, assigned to ``notify``, and registered under ``gate._lock``."""
     holders = [m for m in runner.body if isinstance(m, ast.FunctionDef)
                and m.name == "_run_conversation_with_approval"]
     if len(holders) != 1:
