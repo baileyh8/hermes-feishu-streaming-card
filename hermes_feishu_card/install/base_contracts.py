@@ -853,6 +853,10 @@ _VERIFIED_DELIVERY_LEDGER_SHA256 = (
 _VERIFIED_DELIVERY_LEDGER_SHA256_V103 = (
     "05d17c27cd3deb6f945326e77cca9d99e18a93f80cec7e725b2d42168dceb1c5"
 )
+_VERIFIED_DELIVERY_LEDGER_SHA256_V110 = (
+    "828cef55cbe209632f24261b5262fdafbd4e3b253c669073359661c8099ca5e7"
+)
+_VERIFIED_DELIVERY_LEDGER_SHA256_V111 = _VERIFIED_DELIVERY_LEDGER_SHA256_V110
 
 
 def _is_delegated_ledger_bracket(ledger: ast.AsyncFunctionDef) -> bool:
@@ -1107,7 +1111,9 @@ def _validate_send_ledgered_final_contract(
         raise ValueError(error)
     peer = peer_sources[_DELEGATED_LEDGER_PEER]
     from hashlib import sha256
-    if sha256(peer.encode("utf-8")).hexdigest() != _VERIFIED_DELIVERY_LEDGER_SHA256_V103:
+    if sha256(peer.encode("utf-8")).hexdigest() not in (
+        _VERIFIED_DELIVERY_LEDGER_SHA256_V103, _VERIFIED_DELIVERY_LEDGER_SHA256_V110, _VERIFIED_DELIVERY_LEDGER_SHA256_V111,
+    ):
         raise ValueError(error)
     try:
         peer_tree = ast.parse(peer)
