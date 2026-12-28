@@ -291,6 +291,9 @@ def test_reusable_ci_checks_out_requested_ref_in_every_job():
         upstream_checkouts[fixture["path"]] = fixture["ref"]
     assert upstream_checkouts == {
         ".upstream/108": "a6a705983d77be85fa50121eb5f7768f4f6c321d",
+        ".upstream/110": "064c0c9df2d1df27a813b5978bcd11fd757dcb2d",
+        ".upstream/111": "4f19896848cf7d09d934ec99c12f1c2e6c7de6ec",
+        ".upstream/112": "d8778557d325ba4ad5c7da02ec9717c7e7b72e66",
         ".upstream/100": "2e0157dd930767521e3f9ed1a7f61a7b59a0576d",
         ".upstream/101": "1432f26bd6df5474ce36fb3c77acf4555de283c7",
         ".upstream/102": "750c82d8c6ea29fe0d431cd71d4baef86692eb64",

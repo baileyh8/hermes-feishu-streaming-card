@@ -310,6 +310,15 @@
     ],
     "archives": [
       "tests/unit/test_release_archives.py"
+    ],
+    "compat_11x": [
+      "tests/integration/test_v110_admission_binding.py",
+      "tests/integration/test_v110_source_binding.py",
+      "tests/integration/test_v111_admission_binding.py",
+      "tests/integration/test_v111_source_binding.py",
+      "tests/integration/test_v112_admission_binding.py",
+      "tests/integration/test_v112_source_binding.py",
+      "tests/integration/test_v112_community_source_binding.py"
     ]
   },
   "sources": {
@@ -397,7 +406,8 @@
       "upstream"
     ],
     "hermes_feishu_card/install/detect.py": [
-      "install"
+      "install",
+      "compat_11x"
     ],
     "hermes_feishu_card/install/envfile.py": [
       "install"
@@ -420,7 +430,8 @@
     ],
     "hermes_feishu_card/install/patcher.py": [
       "install",
-      "upstream"
+      "upstream",
+      "compat_11x"
     ],
     "hermes_feishu_card/install/plugin.py": [
       "install"
@@ -641,7 +652,8 @@
     ],
     "hermes_feishu_card/install/base_contracts.py": [
       "install",
-      "upstream"
+      "upstream",
+      "compat_11x"
     ],
     "hermes_feishu_card/install/file_transaction.py": [
       "install_transactions"
@@ -718,7 +730,8 @@
       "plugin"
     ],
     "hermes_feishu_card/install/pm_dependency.py": [
-      "install"
+      "install",
+      "compat_11x"
     ],
     "hermes_feishu_card/transient_notices.py": [
       "runtime",
@@ -750,7 +763,8 @@
     ],
     "hermes_feishu_card/install/plugin_config_bytes.py": [
       "plugin",
-      "install"
+      "install",
+      "compat_11x"
     ],
     "hermes_feishu_card/install/plugin_config_delta.py": [
       "plugin",
@@ -758,7 +772,8 @@
     ],
     "hermes_feishu_card/admission_completion.py": [
       "runtime",
-      "delivery"
+      "delivery",
+      "compat_11x"
     ],
     "hermes_feishu_card/completion_diagnostics.py": [
       "runtime",
@@ -810,7 +825,8 @@
     ],
     "hermes_feishu_card/admission_topology_0226.py": [
       "runtime",
-      "delivery"
+      "delivery",
+      "compat_11x"
     ],
     "hermes_feishu_card/native_rate_scope.py": [
       "runtime",
@@ -1011,6 +1027,56 @@
       "render"
     ],
     "hermes_feishu_card/install/_writer_101.py": [
+      "install",
+      "install_transactions"
+    ],
+    "hermes_feishu_card/install/_writer_110.py": [
+      "install",
+      "install_transactions",
+      "compat_11x"
+    ],
+    "hermes_feishu_card/install/_writer_111.py": [
+      "install",
+      "install_transactions",
+      "compat_11x"
+    ],
+    "hermes_feishu_card/install/_writer_112.py": [
+      "install",
+      "install_transactions",
+      "compat_11x"
+    ],
+    "tests/integration/test_v110_admission_binding.py": [
+      "compat_11x",
+      "install",
+      "install_transactions"
+    ],
+    "tests/integration/test_v110_source_binding.py": [
+      "compat_11x",
+      "install",
+      "install_transactions"
+    ],
+    "tests/integration/test_v111_admission_binding.py": [
+      "compat_11x",
+      "install",
+      "install_transactions"
+    ],
+    "tests/integration/test_v111_source_binding.py": [
+      "compat_11x",
+      "install",
+      "install_transactions"
+    ],
+    "tests/integration/test_v112_admission_binding.py": [
+      "compat_11x",
+      "install",
+      "install_transactions"
+    ],
+    "tests/integration/test_v112_source_binding.py": [
+      "compat_11x",
+      "install",
+      "install_transactions"
+    ],
+    "tests/integration/test_v112_community_source_binding.py": [
+      "compat_11x",
       "install",
       "install_transactions"
     ]

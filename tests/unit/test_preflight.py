@@ -105,6 +105,24 @@ def test_completion_and_segmentation_changes_select_their_contracts(source, grou
     assert required <= set(targets)
 
 
+@pytest.mark.parametrize("family", [110, 111, 112])
+def test_11x_writer_routes_include_exact_source_and_admission_contracts(family):
+    targets, groups, unknown = preflight.select_targets(
+        [f"hermes_feishu_card/install/_writer_{family}.py"], []
+    )
+    assert unknown == 0
+    assert {"install", "install_transactions", "compat_11x"} <= set(groups)
+    assert {
+        "tests/integration/test_v110_admission_binding.py",
+        "tests/integration/test_v110_source_binding.py",
+        "tests/integration/test_v111_admission_binding.py",
+        "tests/integration/test_v111_source_binding.py",
+        "tests/integration/test_v112_admission_binding.py",
+        "tests/integration/test_v112_source_binding.py",
+        "tests/integration/test_v112_community_source_binding.py",
+    } <= set(targets)
+
+
 def test_every_active_runtime_file_has_an_explicit_test_route():
     """A new module must name a contract suite before focused CI can select it."""
     for path in (preflight.ROOT / "hermes_feishu_card").rglob("*.py"):
