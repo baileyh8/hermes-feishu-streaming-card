@@ -170,5 +170,23 @@
     "path": ".upstream/108",
     "ref": "a6a705983d77be85fa50121eb5f7768f4f6c321d",
     "tag": "v1.0.8"
+  },
+  {
+    "name": "Checkout Hermes v1.1.0",
+    "path": ".upstream/110",
+    "ref": "064c0c9df2d1df27a813b5978bcd11fd757dcb2d",
+    "tag": "v1.1.0"
+  },
+  {
+    "name": "Checkout Hermes v1.1.1",
+    "path": ".upstream/111",
+    "ref": "4f19896848cf7d09d934ec99c12f1c2e6c7de6ec",
+    "tag": "v1.1.1"
+  },
+  {
+    "name": "Checkout Hermes v1.1.2",
+    "path": ".upstream/112",
+    "ref": "d8778557d325ba4ad5c7da02ec9717c7e7b72e66",
+    "tag": "v1.1.2"
   }
 ]
