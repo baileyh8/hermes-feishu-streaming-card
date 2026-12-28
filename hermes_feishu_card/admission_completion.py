@@ -41,6 +41,7 @@ from .admission_topology_0226 import (
     CORE_HASHES_108 as _V108_CORE_HASHES,
     CORE_HASHES_110 as _V110_CORE_HASHES,
     CORE_HASHES_111 as _V111_CORE_HASHES,
+    CORE_HASHES_112 as _V112_CORE_HASHES,
     CORE_HASHES_102 as _V102_CORE_HASHES,
     CORE_HASHES_100 as _V100_CORE_HASHES,
     DECORATED_0230 as _V0230_DECORATED,
@@ -55,6 +56,7 @@ from .admission_topology_0226 import (
     DECORATED_108 as _V108_DECORATED,
     DECORATED_110 as _V110_DECORATED,
     DECORATED_111 as _V111_DECORATED,
+    DECORATED_112 as _V112_DECORATED,
     DECORATED_102 as _V102_DECORATED,
     DECORATED_100 as _V100_DECORATED,
     FUNCTIONS_0230 as _V0230_FUNCTIONS,
@@ -69,6 +71,7 @@ from .admission_topology_0226 import (
     FUNCTIONS_108 as _V108_FUNCTIONS,
     FUNCTIONS_110 as _V110_FUNCTIONS,
     FUNCTIONS_111 as _V111_FUNCTIONS,
+    FUNCTIONS_112 as _V112_FUNCTIONS,
     FUNCTIONS_102 as _V102_FUNCTIONS,
     FUNCTIONS_100 as _V100_FUNCTIONS,
     OPTIONAL_MODULES_0230 as _V0230_OPTIONAL_MODULES,
@@ -83,6 +86,7 @@ from .admission_topology_0226 import (
     OPTIONAL_MODULES_108 as _V108_OPTIONAL_MODULES,
     OPTIONAL_MODULES_110 as _V110_OPTIONAL_MODULES,
     OPTIONAL_MODULES_111 as _V111_OPTIONAL_MODULES,
+    OPTIONAL_MODULES_112 as _V112_OPTIONAL_MODULES,
     OPTIONAL_MODULES_102 as _V102_OPTIONAL_MODULES,
     OPTIONAL_MODULES_100 as _V100_OPTIONAL_MODULES,
     SOURCE_HASHES_0227 as _V0227_SOURCE_HASHES,
@@ -98,6 +102,7 @@ from .admission_topology_0226 import (
     SOURCE_HASHES_108 as _V108_SOURCE_HASHES,
     SOURCE_HASHES_110 as _V110_SOURCE_HASHES,
     SOURCE_HASHES_111 as _V111_SOURCE_HASHES,
+    SOURCE_HASHES_112 as _V112_SOURCE_HASHES,
     SOURCE_HASHES_102 as _V102_SOURCE_HASHES,
     SOURCE_HASHES_100 as _V100_SOURCE_HASHES,
 )
@@ -174,6 +179,8 @@ SOURCE_COHORTS += (_V108_CORE_HASHES,)
 SOURCE_COHORTS += (_V110_CORE_HASHES,)
 # v1.1.1 keeps the same admission ownership and loaded bindings.
 SOURCE_COHORTS += (_V111_CORE_HASHES,)
+# v1.1.2 keeps the same admission ownership and loaded bindings.
+SOURCE_COHORTS += (_V112_CORE_HASHES,)
 # v1.0.2 predates the v1.0.3 config migration but keeps the admission topology.
 SOURCE_COHORTS += (_V102_CORE_HASHES,)
 # v1.0.0 keeps the v0.23.6 admission functions and Persistence owner while
@@ -467,6 +474,15 @@ def _verified() -> tuple[ModuleType, ModuleType] | None:
             functions=_V111_FUNCTIONS,
             decorated=_V111_DECORATED,
             optional_modules=_V111_OPTIONAL_MODULES,
+        ):
+            return None
+    elif _V112_CORE_HASHES in cohorts:
+        from .admission_topology_0226 import verified
+        if root is None or not verified(
+            root, modules[0], modules[1], _V112_SOURCE_HASHES,
+            functions=_V112_FUNCTIONS,
+            decorated=_V112_DECORATED,
+            optional_modules=_V112_OPTIONAL_MODULES,
         ):
             return None
     elif _V102_CORE_HASHES in cohorts:
