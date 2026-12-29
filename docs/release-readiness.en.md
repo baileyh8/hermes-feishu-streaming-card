@@ -2,7 +2,7 @@
 
 ## Current candidate
 
-This branch targets `5.0.41`。 [#603](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/603) · [Release notes](release-notes-v5.0.41.en.md)
+This branch targets `5.0.42`。 [#570](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/570) · [#573](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/573) · [#580](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/580) · [#584](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/584) · [#585](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/585) · [Release notes](release-notes-v5.0.42.en.md)
 
 ## v5.0.32
 
