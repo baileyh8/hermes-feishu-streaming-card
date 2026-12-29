@@ -1,5 +1,14 @@
 # Hermes Feishu Streaming Card — 主线任务清单
 
+## V5.0.42
+
+- fix(card): notice 卡片不再在副标题重复「已完成」 ([#570](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/570))
+- docs: 补充从 fork 提交 PR 时 focused 预检的基准选择 ([#573](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/573))
+- fix(render): 保留 Markdown 表格末列的转义竖线 ([#580](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/580))
+- fix(card): cron 投递卡片不再渲染 Header ([#584](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/584))
+- fix(render): 避免生成的表格列名与原表头冲突 ([#585](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/585))
+
+
 ## V5.0.41
 
 - Fix missing Feishu DM cards on Hermes v1.0.8. Bind the event to the same admission across both frames. A single-profile macOS test with Feishu plugin 2.1.3 returned one completed card and no duplicate text. The reporter’s dual-profile WSL2 deployment has not been retested. Diagnosis and initial fix by ywarmy in [#601](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/601) ([#603](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/603))
