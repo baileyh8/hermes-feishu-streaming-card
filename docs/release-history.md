@@ -4,6 +4,8 @@
 
 | 版本 | 重点 |
 |---|---|
+| [v5.0.42](release-notes-v5.0.42.md) | [#570](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/570) · [#573](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/573) · [#580](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/580) · [#584](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/584) · [#585](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/585) |
+| [v5.0.32](release-notes-v5.0.32.md) | 后台任务完成后，卡片确认写入全文才抑制原生回复。写卡失败时，Hermes 仍可发送原生答案。 |
 | [v5.0.41](release-notes-v5.0.41.md) | [#603](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/603) |
 | [v5.0.31](release-notes-v5.0.31.md) | 兼容 Hermes v0.23.4（schema 54 / `Persistence`）、去重流式卡片下方重复原生中间回复与 macOS CI 夹具校验修复 |
 | [v5.0.40](release-notes-v5.0.40.md) | [#594](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/594) · [#598](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/598) |
