@@ -2551,7 +2551,9 @@ def test_render_independent_notice_card_uses_notice_title_and_status():
 
     assert card["header"]["title"]["content"] == "技能加载"
     assert card["header"]["template"] == "blue"
-    assert card["header"]["subtitle"]["content"] == "已完成"
+    # The state pill in the body already says 已完成; the header sub-title no
+    # longer repeats it.
+    assert "subtitle" not in card["header"]
     assert "Reading skill hermes-agent" in str(card)
     assert "生成中" not in str(card)
 
@@ -3124,6 +3126,24 @@ def test_requester_mentions_preserve_existing_at_markup_and_plain_urls():
     session = CardSession('c', 'm', 'oc', sender_open_id='ou_requester', sender_name='牟勇')
     original = '<at id="ou_requester">@牟勇</at> https://example.com/@牟勇 `@牟勇'
     assert _render_known_requester_mentions(original, session) == original
+
+
+def test_cron_delivery_card_omits_header_and_keeps_body():
+    session = CardSession(conversation_id="cron_1", message_id="cron_1", chat_id="oc_abc")
+    session.delivery_kind = "cron"
+    session.status = "completed"
+    session.answer_text = "定时结果正文"
+
+    card = render_card(session)
+
+    assert "header" not in card
+    assert "定时结果正文" in str(card["body"])
+    assert "本轮回复结束" not in str(card)
+
+    chat = CardSession(conversation_id="chat_1", message_id="chat_1", chat_id="oc_abc")
+    chat.status = "completed"
+    chat.answer_text = "普通回复"
+    assert "header" in render_card(chat)
 
 
 def test_output_rate_is_registered_but_not_a_default_footer_field():
