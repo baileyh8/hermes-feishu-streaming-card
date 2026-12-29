@@ -22,6 +22,17 @@ def select(paths, root=ROOT):
         if path.startswith("docs/") or path in DOC_FILES:
             continue
         source_groups = set(routing["sources"].get(path, []))
+        # A unit test belongs to every declared route that executes it. Recover
+        # its scope only from those existing, explicit groups, never a filename
+        # guess. A shared/high-risk test remains full even if a source mapping
+        # names a smaller group; new/deleted/unmapped tests remain full.
+        test_path = Path(path)
+        if (test_path.parent.as_posix() == "tests/unit"
+                and test_path.name.startswith("test_") and test_path.suffix == ".py"):
+            if (root / test_path).is_symlink():
+                return "full", []
+            source_groups.update(group for group, group_targets in routing["groups"].items()
+                                 if isinstance(group_targets, list) and path in group_targets)
         if not source_groups or not source_groups <= LOW_RISK_GROUPS or not (root / path).is_file():
             return "full", []
         groups.update(source_groups)
