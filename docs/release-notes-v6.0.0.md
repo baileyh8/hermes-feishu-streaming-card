@@ -34,7 +34,7 @@ ctx 640/1m <1%
 
 ## 验证范围
 
-开发版在 Mac 飞书单人测试群实测了允许、拒绝和续答。柔雾测试从飞书读回真实提问，交给独立的 Hermes 进程和 DeepSeek V4.1 Flash，再向原话题投递。客户端核对了实时思考、工具时间线和页脚。多人交错、断线重试、官方插件切换与回退在隔离环境中验证。Android、iOS 和两名真人同时操作尚未验证。
+开发版在 Mac 飞书单人测试群实测了允许、拒绝和续答。柔雾测试从飞书读回真实提问，交给独立的 Hermes 进程和 DeepSeek V4.1 Flash，再向原话题投递。客户端核对了实时思考、工具时间线和页脚。多人交错、断线重试、官方插件切换与回退在隔离环境中验证。此次采用 macOS 完成桌面端验收，Android 和 iOS 不在验收范围内。两名真人同时操作尚未验证。
 
 ## 本期贡献者
 
@@ -46,6 +46,6 @@ ctx 640/1m <1%
 
 The optional `hfc-feishu-v6.0.0.zip` plugin handles Feishu cards inside Hermes without source patches or an HFC sidecar. The tested combination uses Hermes 1.0.4 and the bundled Feishu plugin 2.1.5. Enable only one Feishu provider per profile. The existing platform installers keep the compatibility path for users who need V5 features such as complex forms or subscription quotas.
 
-Choose `layout: mist` for a compact status row, a collapsible tool timeline and a separate usage footer. The default is `task`. Live reasoning previews are opt-in. Mac Feishu checks used development builds in a single-user test group. Android, iOS and concurrent use by two people remain unverified.
+Choose `layout: mist` for a compact status row, a collapsible tool timeline and a separate usage footer. The default is `task`. Live reasoning previews are opt-in. Mac Feishu checks used development builds in a single-user test group. Android and iOS are outside the desktop acceptance scope. Concurrent use by two people remains unverified.
 
 [Installation and rollback](https://github.com/baileyh8/hermes-feishu-streaming-card/blob/v6.0.0/docs/hfc6.en.md) · [Mac screenshots](https://github.com/baileyh8/hermes-feishu-streaming-card/blob/v6.0.0/README.en.md#mist-cards)

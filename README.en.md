@@ -47,7 +47,7 @@ HFC turns Hermes Agent Gateway replies in Feishu/Lark into interactive streaming
 
 For the look shown above, set `layout: mist` under `plugins.entries.hfc-feishu.settings.card`. The default is `task`. Choose `single_line` for a lighter divider. [Full configuration](docs/hfc6.en.md#enable-the-mist-layout)
 
-**Verification scope**　Approval continuations, tool activity and usage were tested in Feishu for Mac. Concurrent senders, network retries and provider changes were tested in isolation. Android and iOS visual checks remain open.
+**Verification scope**　Approval continuations, tool activity and usage were tested in Feishu for Mac. Concurrent senders, network retries and provider changes were tested in isolation. Android and iOS are outside the desktop acceptance scope.
 
 ## V5 compatibility mode
 

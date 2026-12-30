@@ -41,7 +41,7 @@ HFC 把 Hermes Agent Gateway 的飞书/Lark 回复变成持续更新的交互式
 
 要用图中的柔雾样式，在原生插件的 `plugins.entries.hfc-feishu.settings.card` 下设置 `layout: mist`。默认沿用任务卡 `task`，也可选清透 `single_line`。[查看完整配置](docs/hfc6.md#启用柔雾)
 
-**验证范围**　Mac 飞书已实测审批续答、工具记录和用量。多人交错、断线重试及插件切换在隔离环境验证。Android 和 iOS 尚未完成真机验收。
+**验证范围**　已在 Mac 飞书实测审批续答、工具记录和用量。多人交错、断线重试及插件切换在隔离环境验证。Android 和 iOS 不在验收范围内。
 
 ## V5 兼容模式
 

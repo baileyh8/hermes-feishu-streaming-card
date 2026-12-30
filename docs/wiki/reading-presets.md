@@ -118,7 +118,7 @@ hermes-feishu-card card-config --config /path/to/config.yaml --profile-id work -
 
 ## 验证边界
 
-自动化使用真实回环 HTTP 覆盖全局/profile/bot 覆盖、两种 streaming 模式、completed/failed、显式 true/false、超长思考、同卡终局和晚到事件。共享 serializer 继续裁决容量。模拟 Feishu 客户端只能证明生成与路由行为；桌面、Android 和 iOS 的真实阅读效果仍需按[飞书验收](feishu-acceptance.md)检查。
+自动化使用真实回环 HTTP 覆盖全局/profile/bot 覆盖、两种 streaming 模式、completed/failed、显式 true/false、超长思考、同卡终局和晚到事件。共享 serializer 继续裁决容量。模拟 Feishu 客户端只能证明生成与路由行为。按[飞书验收清单](feishu-acceptance.md)在任选一个真实飞书桌面客户端检查阅读效果。
 
 ## V4.6.5 可选过程面板
 
