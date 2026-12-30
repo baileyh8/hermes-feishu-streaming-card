@@ -41,6 +41,7 @@ HFC turns Hermes Agent Gateway replies in Feishu/Lark into interactive streaming
 | Your setup | Start here |
 | --- | --- |
 | A clean **Hermes 1.0.4** installation | Download [hfc-feishu-v6.0.0.zip](https://github.com/baileyh8/hermes-feishu-streaming-card/releases/download/v6.0.0/hfc-feishu-v6.0.0.zip) and its [SHA-256](https://github.com/baileyh8/hermes-feishu-streaming-card/releases/download/v6.0.0/hfc-feishu-v6.0.0.zip.sha256). Follow the [plugin guide](docs/hfc6.en.md). The ZIP includes the official Feishu 2.1.5 runtime. |
+| Another Hermes version, including **1.1.2** | [Build this branch](plugins/hfc6/README.md) for API-based compatibility. The original v6.0.0 ZIP still requires 1.0.4. |
 | Existing V5 install, complex forms or subscription quotas | Keep the [macOS, Linux or Windows compatibility installer](README-install.md). Some V5 features remain exclusive to the sidecar. Updating it will not switch providers. |
 
 **Use one provider per profile.** Disable the `feishu` and `hermes-feishu-card` entries before enabling `hfc-feishu`. If your installation has source patches, keep it intact and try the plugin in a separate clean environment. Other Hermes versions remain unverified for this plugin.

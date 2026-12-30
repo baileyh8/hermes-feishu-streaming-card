@@ -35,7 +35,8 @@ HFC 把 Hermes Agent Gateway 的飞书/Lark 回复变成持续更新的交互式
 | 你的环境 | 从这里开始 |
 | --- | --- |
 | 干净的 **Hermes 1.0.4**，准备使用原生插件 | 下载 [hfc-feishu-v6.0.0.zip](https://github.com/baileyh8/hermes-feishu-streaming-card/releases/download/v6.0.0/hfc-feishu-v6.0.0.zip) 和 [SHA-256](https://github.com/baileyh8/hermes-feishu-streaming-card/releases/download/v6.0.0/hfc-feishu-v6.0.0.zip.sha256)，按[原生插件指南](docs/hfc6.md)安装。包内附带官方飞书插件 2.1.5 的运行代码。 |
-| 已经用 V5，或者需要复杂表单、订阅额度等功能 | 继续使用 [macOS、Linux、Windows 兼容安装包](README-install.md)。这些功能尚未全部迁入原生插件，升级兼容包不会自动切换。 |
+| 使用其他 Hermes 版本，如 **1.1.2** | [当前分支构建](plugins/hfc6/README.md)按接口判断兼容性。v6.0.0 发布页的原始 ZIP 仍限定 1.0.4。 |
+| 已经用 V5，或者需要复杂表单、订阅额度等功能 | 继续使用 [macOS、Linux、Windows 兼容安装包](README-install.md)。升级兼容包不会自动切换。见 [V5 功能差距和迁移计划](docs/plans/2026-12-30-v5-to-v6.md)。 |
 
 **同一 profile 只启用一种方式。** 原生插件与官方 `feishu`、旧的 `hermes-feishu-card` 入口互斥。已有补丁的环境先保留原安装，另用干净环境验证。其他 Hermes 版本尚未通过原生插件验证。
 

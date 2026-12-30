@@ -9,6 +9,7 @@ from threading import Lock
 import time
 from weakref import ref
 
+from .capabilities import accepts
 from .delivery import Owner
 from .display.display_redaction import redact_diagnostic_text
 from .display.render import mask_approval_scope
@@ -239,8 +240,29 @@ def borrow(adapter, event):
         CURRENT.reset(token)
 
 
+def available_hooks(advertised, reasoning):
+    # Binding a turn comes first. Tool rows need both lifecycle events.
+    # Reasoning needs request completion to discard the previous iteration.
+    names = set(HOOKS) if advertised is None else set(HOOKS).intersection(advertised)
+    if "pre_llm_call" not in names:
+        return ()
+    if not {"on_tool_start", "post_tool_call"} <= names:
+        names.difference_update(("on_tool_start", "post_tool_call"))
+    if not reasoning or "post_api_request" not in names:
+        names.discard("on_stream_delta")
+    return tuple(kind for kind in HOOKS if kind in names)
+
+
 def register(ctx, config):
-    from gateway.display_config import resolve_display_setting
+    if not accepts(getattr(ctx, "register_hook", None), "pre_llm_call", None):
+        return
+    try:
+        from gateway.display_config import resolve_display_setting
+        from hermes_cli import plugins
+    except ImportError:
+        return
+    if not accepts(resolve_display_setting, config, "feishu", "tool_progress"):
+        return
 
     options = Options.read(config, ctx.get_config("card", {}), resolve_display_setting)
 
@@ -258,7 +280,5 @@ def register(ctx, config):
                     return
         return receive
 
-    for kind in HOOKS:
-        if kind == "on_stream_delta" and not options.reasoning:
-            continue
+    for kind in available_hooks(getattr(plugins, "VALID_HOOKS", None), options.reasoning):
         ctx.register_hook(kind, observer(kind))

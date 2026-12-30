@@ -38,6 +38,7 @@ class ReleaseTests(unittest.TestCase):
             manifest = z.read("hfc-feishu/plugin.yaml").decode()
             self.assertIn(f"version: {build.VERSION}\n", manifest)
             self.assertNotIn("experimental", manifest.lower())
+            self.assertNotIn("requires_hermes:", manifest)
 
     def test_modified_archive_with_matching_checksum_fails(self):
         self.run_package()

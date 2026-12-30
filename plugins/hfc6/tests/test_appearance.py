@@ -288,6 +288,19 @@ class AppearanceTests(unittest.TestCase):
                         actual = json.loads(self.view.render(text, phase=phase, seconds=elapsed))
                         self.assertEqual(actual, expected)
 
+    def test_file_preview_and_request_audience_survive_receipt(self):
+        prompt, stock = stock_prompt(kind="file_write", command="write_file hello\n+hello", description="review")
+        card, review = self.view.approval_view(prompt, stock, 13, audience="Allowed reviewer")
+        for item in (card, self.view.receipt_card(review, "approve_once"), self.view.receipt_card(review, "deny")):
+            body = json.dumps(item, ensure_ascii=False)
+            self.assertIn("文件写入预览", body)
+            self.assertIn("Allowed reviewer", body)
+            self.assertIn("hello", body)
+            self.assertNotIn("完整命令", body)
+        for kind in ("schedule", "unexpected"):
+            prompt.kind = kind
+            self.assertIsNone(self.view.approval_view(prompt, stock, 13))
+
     def test_prompt_and_both_receipts_match_v5_task_layout(self):
         prompt, stock = stock_prompt()
         deadline = "如果你在 5 分钟 内未回应，它将不会运行。"

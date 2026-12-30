@@ -6,9 +6,15 @@
 
 **If you already use V5, keep your current installation.** Use the [compatibility packages](../README-install.md) if you rely on complex forms, subscription quotas or other sidecar features. The native plugin leaves old patches and services in place and does not import sidecar settings. Never unpack it over V5, the official `feishu` directory or an existing `hfc-feishu` installation. If your Hermes source has V5 patches, use a clean Hermes installation for this trial, even if you have disabled the old plugin.
 
+## Choose the right ZIP
+
+The [published v6.0.0 ZIP](https://github.com/baileyh8/hermes-feishu-streaming-card/releases/tag/v6.0.0) requires Hermes 1.0.4. The download links and checksums below refer to that release.
+
+[Builds from this branch](../plugins/hfc6/README.md) use one ZIP across hosts with compatible APIs. Use the checksum generated with your build. The plugin checks the calls it needs before registration. If a required interface is incompatible, restore the official provider. Unavailable display events leave the corresponding details out. When the plugin cannot reproduce an approval with its original scope and audience, it keeps the official card.
+
 ## Prepare an isolated test environment
 
-- Use **Hermes Agent 1.0.4**. The manifest requires `==1.0.4`. The ZIP includes the runtime code from the official Feishu plugin 2.1.5. We tested with `lark-oapi 1.7.5` in the Hermes Python environment. Platform plugins must run inside Hermes. If your shared environment requires `plugins.isolation: host`, keep that policy and test elsewhere.
+- The ZIP includes the official Feishu 2.1.5 runtime. The isolated test matrix pairs Hermes 1.0.4 with `lark-oapi 1.7.5` and Hermes 1.1.2 with `lark-oapi 1.9.0`. Platform plugins must run inside Hermes. If your shared environment requires `plugins.isolation: host`, keep that policy and test elsewhere.
 - Use a separate test machine or OS account and a test app that no other Gateway uses. The examples select the `default` profile under a dedicated root, `$HOME/.hermes-hfc6-test`. Switching profiles alone can still connect to a running host Gateway. Two WebSocket connections for the same app can split incoming messages between them. Start the Gateway below only in an isolated environment.
 - Configure a working model in the test environment. For a new bot, run `gateway setup` below, select Feishu and skip installing a persistent service. Skip the setup command if the test bot already works. Follow the [official Feishu guide](https://github.com/NousResearch/hermes-official-plugins/tree/476032dffe67297f35f9fed6e2e9ab001b71d1fd/feishu) to configure events and card callbacks. Keep the test app's `FEISHU_APP_ID` and `FEISHU_APP_SECRET` in the test environment. Check `FEISHU_ALLOWED_USERS`, group rules and whether your shell inherited any production credentials before proceeding.
 

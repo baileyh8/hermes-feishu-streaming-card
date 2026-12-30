@@ -74,11 +74,11 @@ def build(source: Path, output: Path) -> None:
     # Keep the upstream capability and env declarations, without advertising
     # the HFC plugin as an official release.
     original = files.pop("plugin.yaml").decode()
+    # Host admission checks the APIs we use in register(), independent of release numbers.
     manifest = f"""name: hfc-feishu
 label: HFC 6.0 · Feishu
 version: {VERSION}
 kind: platform
-requires_hermes: "==1.0.4"
 description: HFC streaming cards based on NousResearch Feishu 2.1.5.
 """ + original[original.index("provides_tools:"):]
     manifest = manifest.replace("provides_hooks: []", (
@@ -101,7 +101,7 @@ description: HFC streaming cards based on NousResearch Feishu 2.1.5.
     (ui / "__init__.py").touch()
     for name, payload in display.items():
         (ui / name).write_bytes(payload)
-    for name in ("__init__.py", "adapter.py", "appearance.py", "delivery.py",
+    for name in ("__init__.py", "adapter.py", "appearance.py", "capabilities.py", "delivery.py",
                  "facts.py", "observations.py", "wire.py", "receipts.py", "single_line.py"):
         (output / name).write_bytes((HERE / "plugin" / name).read_bytes())
 
