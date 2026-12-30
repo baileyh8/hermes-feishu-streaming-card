@@ -1,5 +1,14 @@
 # Changelog
 
+## V6.0.0
+
+- 新增原生飞书插件 `hfc-feishu`。它沿用 Hermes 的 `feishu` 平台名和会话，直接收发和更新卡片，无需修改 Hermes 源码或启动 HFC 侧车。原三平台安装包保留兼容路径。两种方式需择一启用，升级不会自动切换。
+- 在插件内按提问、发送人和话题区分回复。遇到审批时保留此前的正文，原审批卡记录选择，Hermes 继续执行后另发续答。重试时复用同一段回复的请求或消息标识，减少断线后重复发卡。
+- 新增柔雾（`mist`）和清透（`single_line`）两种单行样式，默认保留 V5 任务卡（`task`）。状态和耗时同排，工具时间线可收起。按需开启的实时思考在结束时从卡片移除。模型短名、输入输出和上下文用量独立显示在页脚。
+- [#614](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/614) 修正单元测试变更的 CI 范围判定，按所有已声明的测试分组选择回归范围。
+
+[版本说明](docs/release-notes-v6.0.0.md) · [原生插件安装与回退](docs/hfc6.md)
+
 ## V5.0.42
 
 - fix(card): notice 卡片不再在副标题重复「已完成」 ([#570](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/570))

@@ -5,25 +5,58 @@
   <a href="https://github.com/baileyh8/hermes-feishu-streaming-card/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/baileyh8/hermes-feishu-streaming-card?style=for-the-badge&logo=github&label=Stars&color=2f80ed"></a>
   <a href="https://github.com/baileyh8/hermes-feishu-streaming-card/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/baileyh8/hermes-feishu-streaming-card?style=for-the-badge&logo=githubactions&label=Release&color=22c55e"></a>
   <a href="https://github.com/baileyh8/hermes-feishu-streaming-card/actions/workflows/tests.yml"><img alt="Tests" src="https://img.shields.io/github/actions/workflow/status/baileyh8/hermes-feishu-streaming-card/tests.yml?branch=main&style=for-the-badge&label=Tests&logo=githubactions"></a>
-  <img alt="Python 3.9+" src="https://img.shields.io/badge/Python-3.9%2B-3776AB?style=for-the-badge&logo=python&logoColor=white">
+  <img alt="Sidecar Python 3.9+" src="https://img.shields.io/badge/Sidecar%20Python-3.9%2B-3776AB?style=for-the-badge&logo=python&logoColor=white">
   <img alt="Feishu/Lark" src="https://img.shields.io/badge/Feishu%20%2F%20Lark-Streaming%20Cards-00D6B4?style=for-the-badge">
-  <img alt="Sidecar only" src="https://img.shields.io/badge/Runtime-Sidecar--only-7C3AED?style=for-the-badge">
+  <img alt="Plugin or sidecar" src="https://img.shields.io/badge/Runtime-Plugin%20%7C%20Sidecar-7C3AED?style=for-the-badge">
   <a href="LICENSE"><img alt="License" src="https://img.shields.io/github/license/baileyh8/hermes-feishu-streaming-card?style=for-the-badge&color=64748b"></a>
 </p>
 
-![Hermes Feishu Streaming Card cover](docs/assets/readme-cover-v5.png)
+**HFC v6.0.0 can run as a Feishu platform plugin inside [Hermes Agent](https://github.com/NousResearch/hermes-agent).** The new `hfc-feishu` plugin sends and updates cards without patching Hermes or starting an HFC sidecar. Hermes still runs the model and tools and decides whether an action is authorized.
 
-**See what Hermes is doing, confirm the next step, and read the complete answer—all in Feishu.**
+[Install and roll back](docs/hfc6.en.md) · [Download v6.0.0](https://github.com/baileyh8/hermes-feishu-streaming-card/releases/tag/v6.0.0) · [Release notes](docs/release-notes-v6.0.0.md#english-summary) · [V5 compatibility installer](README-install.md) · [Contributors](#contributors)
 
-HFC turns Hermes Agent Gateway replies in Feishu/Lark into continuously updated interactive cards. Ordinary replies stay in one card. Approvals and clarification offer clickable choices, with subsequent output continuing in order while earlier content stays available.
+## Mist cards
 
-Use it when connecting [Hermes Agent](https://github.com/NousResearch/hermes-agent) to Feishu or Lark. Hermes runs the model, tools and tasks; HFC handles card presentation, interaction and delivery.
+When Hermes compared two receiving records, it found three missing boxes of pomelos. The answer stays in view. Expand the activity panel to check which tools ran and how long they took.
 
-[What’s new in V5](#whats-new-in-v5) · [Upgrade from V4.x](#upgrade-from-v4x-to-v5) · [Install](#quick-install) · [Configure](#configuration) · [Recent releases](#recent-releases) · [User guide](docs/user-guide.en.md) · [Contributors](#contributors)
+| Read the answer | Inspect the two file reads |
+| :--- | :--- |
+| [![Mist card with the activity panel collapsed and usage visible](docs/assets/feishu-v6-mist-folded.png)](docs/assets/feishu-v6-mist-folded.png) | [![The same reply with both read_file calls and timings visible](docs/assets/feishu-v6-mist-expanded.png)](docs/assets/feishu-v6-mist-expanded.png) |
 
-**V5: follow the task, continue the conversation, keep the complete result.** This page describes v5.0.42. Packages and checksums are available on GitHub once the version is published. [Release notes](docs/release-notes-v5.0.42.en.md) · [GitHub Releases](https://github.com/baileyh8/hermes-feishu-streaming-card/releases)
+These screenshots show the same reply in Feishu for Mac. `deepseek-v4.1-flash` processed synthetic records in **7 seconds**. The footer shows input and output across the turn (`↑1.1k · ↓110`) and context usage on the last request (`ctx 640/1m <1%`). The two requests used 1,054 input tokens in total. Only the last 640 count toward the context figure shown here.
 
-## What's new in V5
+## Why HFC 6
+
+HFC turns Hermes Agent Gateway replies in Feishu/Lark into interactive streaming cards. Ordinary replies stay in one card. V6 moves delivery into an adapter based on the official Feishu plugin.
+
+| When you need to… | What changes in v6.0.0 |
+| --- | --- |
+| Switch providers | Keep the `feishu` platform name, inbound message handling and document tools. The official plugin directory stays intact for rollback. |
+| Follow concurrent replies | Separate replies by conversation, thread, sender and original message. Retries reuse request identifiers or confirmed messages to reduce duplicates. |
+| Approve an operation | Keep the explanation on the original card. Once Hermes accepts a choice, the approval card records it. The continuation reports the outcome. |
+| Inspect a run | Mist puts status and elapsed time on one line. Expand the tool timeline when needed. Optional live reasoning previews require visible upstream events and disappear on completion. The footer keeps the model name, tokens and context in view. |
+
+## Choose a package
+
+| Your setup | Start here |
+| --- | --- |
+| A clean **Hermes 1.0.4** installation | Download [hfc-feishu-v6.0.0.zip](https://github.com/baileyh8/hermes-feishu-streaming-card/releases/download/v6.0.0/hfc-feishu-v6.0.0.zip) and its [SHA-256](https://github.com/baileyh8/hermes-feishu-streaming-card/releases/download/v6.0.0/hfc-feishu-v6.0.0.zip.sha256). Follow the [plugin guide](docs/hfc6.en.md). The ZIP includes the official Feishu 2.1.5 runtime. |
+| Existing V5 install, complex forms or subscription quotas | Keep the [macOS, Linux or Windows compatibility installer](README-install.md). Some V5 features remain exclusive to the sidecar. Updating it will not switch providers. |
+
+**Use one provider per profile.** Disable the `feishu` and `hermes-feishu-card` entries before enabling `hfc-feishu`. If your installation has source patches, keep it intact and try the plugin in a separate clean environment. Other Hermes versions remain unverified for this plugin.
+
+For the look shown above, set `layout: mist` under `plugins.entries.hfc-feishu.settings.card`. The default is `task`. Choose `single_line` for a lighter divider. [Full configuration](docs/hfc6.en.md#enable-the-mist-layout)
+
+**Verification scope**　Approval continuations, tool activity and usage were tested in Feishu for Mac. Concurrent senders, network retries and provider changes were tested in isolation. Android and iOS visual checks remain open.
+
+## V5 compatibility mode
+
+[Quick install](#quick-install) · [Configuration](#configuration) · [User guide](docs/user-guide.en.md) · [Upgrade guide](docs/upgrade-v4-to-v5.en.md)
+
+<details>
+<summary>Expand sidecar features, installation, configuration and troubleshooting for the compatibility packages only.</summary>
+
+### V5 sidecar features
 
 V5 organizes the journey from a running task through a human decision to the final answer. Ordinary replies stay in one card. Interactions retain a decision receipt, and the earlier segment folds only after a continuation is delivered.
 
@@ -70,7 +103,7 @@ V5.0.2 fixes recall for known English/simplified-Chinese busy receipts and bare 
 
 V5.0.1 supports inherited completion and approval-renderer contracts for the Hermes 0.22.x revisions pinned at `297552a9` and `7bda2a33`. PM-managed installs register the exact HFC wheel as a durable dependency for later generations. See the [maintenance guide](docs/wiki/maintenance-guide.md#hermes-022x-与-pm-依赖登记) for ownership, uninstall and validation limits.
 
-## Why HFC
+### Sidecar capabilities
 
 | What matters | What you get |
 | --- | --- |
@@ -83,53 +116,12 @@ V5.0.1 supports inherited completion and approval-renderer contracts for the Her
 
 `/model` uses the same Provider/model list as Hermes CLI, with **Provider → Model** selection; `/resume` offers a session picker. The footer can show model, duration, tokens and context usage when Hermes supplies those fields.
 
-## See it in action
-
-The cover is AI-generated V5 artwork, not a screenshot. The actual flow is: streamed task → your decision → decision receipt → continuation → complete result and per-turn metrics.
-
-V5 desktop acceptance verified the timed-out state, expired choices and an actual continuation-link click. Earlier desktop interactions and phone display were recorded separately. Appearance depends on client, theme and configuration; see the [Feishu acceptance checklist](docs/wiki/feishu-acceptance.md).
-
-| V5: continuation after approval | V5: timeout and expired choices |
-| --- | --- |
-| [![V5 continuation and turn footer](docs/assets/feishu-v5-continuation-redacted.png)](docs/assets/feishu-v5-continuation-redacted.png) | [![V5 timeout and expired interaction](docs/assets/feishu-v5-expiry-redacted.png)](docs/assets/feishu-v5-expiry-redacted.png) |
-
-**Single-choice, multiple-choice and text-input receipts**
-
-The three cards retain the single answer `A`, multiple answers `A, C` and free text `手机输入验收123`. These are submitted receipts, marked “选择已记录” (selection recorded). Pending interactions use buttons or forms; submission leaves a receipt while subsequent output continues in the reply card.
-
-[![Submitted single-choice, multiple-choice and text-input receipts](docs/assets/feishu-v5-clarify-receipts-redacted.png)](docs/assets/feishu-v5-clarify-receipts-redacted.png)
-
-**Command confirmation buttons**
-
-The `/reload-mcp` confirmation offers “允许一次” (allow once), “始终允许” (always allow) and “取消” (cancel). This image comes from mobile command acceptance on an earlier candidate and shows the buttons before a decision. Model-tool approval options depend on the actual permission scope.
-
-<img src="docs/assets/feishu-command-approval-redacted.png" alt="Mobile command confirmation: allow once, always allow and cancel" width="420">
-
-These interface images derive from real acceptance screenshots, with generative privacy redaction and presentation layout adjustments. Local glyphs and spacing may differ from the originals. Original screenshots remain the acceptance evidence. Click to enlarge. See [image provenance](docs/assets/v5-visuals.md).
-
-<details>
-<summary>View real V4.x interface references (historical versions)</summary>
-
-| Running | Waiting |
-| --- | --- |
-| ![V4 running](docs/assets/feishu-v4-runtime-running.png) | ![V4 waiting](docs/assets/feishu-v4-runtime-waiting.png) |
-
-| Failed | Completed |
-| --- | --- |
-| ![V4 failed](docs/assets/feishu-v4-runtime-failed.png) | ![V4 completed](docs/assets/feishu-v4-runtime-completed.png) |
-
-![Historical commands and tool history](docs/assets/feishu-card-showcase-v385.png)
-
-These are real historical screenshots, not a claim that every detail matches V5.
-
-</details>
-
-## Upgrade from V4.x to V5
+## Upgrade from V4.x to compatibility mode
 
 **Keep your existing bot.** Reuse the actual Hermes directory, configuration, credentials and profile. Example paths are not substitutes for your split-HOME, Docker or multi-instance layout.
 
 1. Record current HFC/Hermes versions and service managers. Back up configuration, `.env` and installer recovery material. After tasks finish, stop Gateway, Desktop and sidecar through their existing managers.
-2. After the tag is published, pin the installer to `v5.0.42` and supply the same configuration and credentials paths. The installer checks the provenance and compatibility of the old installation.
+2. After the tag is published, pin the installer to `v6.0.0` and supply the same configuration and credentials paths. The installer checks the provenance and compatibility of the old installation.
 3. If diagnostics require restoring old hooks first, use the official `restore` command they provide, then reinstall. Stop on unknown source drift; never edit installed `gateway/run.py` or delete manifests/backups to bypass checks.
 4. Opt into the task layout with the two fields above if desired. Keep credentials, routing, native-table settings and other reading preferences from your existing configuration.
 5. Restore the original service managers and restart Gateway/Desktop as directed. Check `status`, `doctor --explain` and `card-config --running`, then send a real message to verify the card and footer.
@@ -140,7 +132,7 @@ macOS / Linux example—replace these paths with those used by your current inst
 export HERMES_DIR="$HOME/.hermes/hermes-agent"
 export HFC_CONFIG="$HOME/.hermes/config.yaml"
 export HFC_ENV_FILE="$HOME/.hermes/.env"
-curl -fsSL https://raw.githubusercontent.com/baileyh8/hermes-feishu-streaming-card/v5.0.42/install.sh | bash -s -- --version v5.0.42 --config "$HFC_CONFIG" --env-file "$HFC_ENV_FILE"
+curl -fsSL https://raw.githubusercontent.com/baileyh8/hermes-feishu-streaming-card/v6.0.0/install.sh | bash -s -- --version v6.0.0 --config "$HFC_CONFIG" --env-file "$HFC_ENV_FILE"
 ```
 
 See the **[V4.x → V5 upgrade guide](docs/upgrade-v4-to-v5.en.md)** for Windows, Docker, split HOME, verification and rollback. Updating HFC is separate from updating Hermes; Feishu `/update` is not the plugin-version upgrade command.
@@ -176,7 +168,7 @@ Start or restart Hermes Gateway as directed by setup, then message the bot and c
 - **Docker:** inside an existing Hermes container, run the repository's installer:
 
 ```bash
-export FEISHU_APP_ID=cli_xxx FEISHU_APP_SECRET=xxx HFC_VERSION=v5.0.42
+export FEISHU_APP_ID=cli_xxx FEISHU_APP_SECRET=xxx HFC_VERSION=v6.0.0
 bash install-docker.sh
 ```
 
@@ -294,7 +286,7 @@ Existing configs without `integrity` retain `notify` behavior; automatic repair 
 
 Prefix CLI commands with `hermes-feishu-card` and use your actual config path. After a Hermes upgrade, run `doctor --explain` and follow its recovery guidance; never manually patch installed `gateway/run.py`. Compatibility is determined by source and capability checks, not only a version number.
 
-HFC uses a **sidecar-only** architecture: Hermes executes tasks, the installer manages necessary hooks, and a separate sidecar manages card state and delivery. See the [user guide](docs/user-guide.en.md), [architecture](docs/architecture.en.md), [maintainer wiki](docs/wiki/README.md) and [testing guide](docs/testing.en.md).
+Compatibility mode uses a **sidecar-only** architecture: Hermes executes tasks, the installer manages necessary hooks, and a separate sidecar manages card state and delivery. See the [user guide](docs/user-guide.en.md), [architecture](docs/architecture.en.md), [maintainer wiki](docs/wiki/README.md) and [testing guide](docs/testing.en.md).
 
 <details>
 <summary>More technical documentation / 更多技术文档</summary>
@@ -309,11 +301,13 @@ HFC uses a **sidecar-only** architecture: Hermes executes tasks, the installer m
 
 </details>
 
+</details>
 
 ## Recent releases
 
 | Version | Highlights |
 |---|---|
+| [v6.0.0](docs/release-notes-v6.0.0.md#english-summary) | Native Feishu plugin, Mist cards and optional V5 compatibility packages. |
 | [v5.0.42](docs/release-notes-v5.0.42.en.md) | [#570](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/570) · [#573](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/573) · [#580](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/580) · [#584](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/584) · [#585](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/585) |
 | [v5.0.41](docs/release-notes-v5.0.41.en.md) | [#603](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/603) |
 | [v5.0.40](docs/release-notes-v5.0.40.en.md) | [#594](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/594) · [#598](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/598) |
@@ -323,11 +317,14 @@ HFC uses a **sidecar-only** architecture: Hermes executes tasks, the installer m
 | [v5.0.36](docs/release-notes-v5.0.36.en.md) | [#582](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/582) |
 | [v5.0.35](docs/release-notes-v5.0.35.en.md) | [#578](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/578) |
 | [v5.0.34](docs/release-notes-v5.0.34.en.md) | [#564](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/564) |
-| [v5.0.33](docs/release-notes-v5.0.33.en.md) | Supports PM installation and background reply delivery on official Hermes v0.23.5. |
 
 See [release history](docs/release-history.en.md) for earlier versions, and [CHANGELOG](CHANGELOG.md) or [GitHub Releases](https://github.com/baileyh8/hermes-feishu-streaming-card/releases) for the full record.
 
 ## Contributors
+
+Contributors to v6.0.0 · [baileyh8](https://github.com/baileyh8) (native plugin and cards) and hfc-rsi-baileyh8 bot ([CI #614](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/614)).
+
+The native plugin includes the [NousResearch Feishu 2.1.5](https://github.com/NousResearch/hermes-official-plugins/tree/476032dffe67297f35f9fed6e2e9ab001b71d1fd/feishu) runtime. Its platform integration draws on [HateYouLittle/hermes-feishu-card2](https://github.com/HateYouLittle/hermes-feishu-card2/tree/aab2036b0e244b21f6f430f39aefe2dbab10d697).
 
 - V5.0.33 · jackwude contributed both action themes. [#546](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/546) Lite-G and ywarmy provided the Linux and macOS upgrade evidence in [#559](https://github.com/baileyh8/hermes-feishu-streaming-card/issues/559). Dependabot supplied the CodeQL update in [#560](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/560). Thanks to mouyong for the silence-marker report. [#536](https://github.com/baileyh8/hermes-feishu-streaming-card/issues/536)
 - V5.0.32 · baileyh8 contributed the delivery fix and regression tests in [PR #557](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/557). Thank you to github-liu for reporting the duplicate replies and providing diagnostic evidence in [#556](https://github.com/baileyh8/hermes-feishu-streaming-card/issues/556).
@@ -455,7 +452,7 @@ Before contributing, read [AGENTS.md](AGENTS.md) and the [testing guide](docs/te
 
 ## Security and license
 
-The default listener is `127.0.0.1`. Non-loopback deployment requires explicit opt-in, HMAC authentication and separately configured TLS. Do not commit App Secrets, tokens, real chat identifiers or unredacted screenshots. See [installer safety](docs/installer-safety.en.md).
+In compatibility mode the sidecar listens on `127.0.0.1`. Non-loopback deployment requires explicit opt-in, HMAC authentication and separately configured TLS. Do not commit App Secrets, tokens, real chat identifiers or unredacted screenshots. See [installer safety](docs/installer-safety.en.md).
 
 [MIT License](LICENSE).
 

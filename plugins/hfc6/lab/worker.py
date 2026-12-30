@@ -1,0 +1,928 @@
+"""Fresh process per plugin configuration. Disallow non-loopback socket use."""
+import asyncio
+from contextlib import contextmanager
+from functools import partial
+import hashlib
+import importlib
+from importlib.metadata import version
+import json
+import os
+from pathlib import Path
+import socket
+import sqlite3
+import sys
+import sysconfig
+from types import SimpleNamespace
+import unittest
+
+
+def local_only(event, args):
+    if event in ("socket.connect", "socket.bind"):
+        sock, address = args
+        if sock.family in (socket.AF_INET, socket.AF_INET6) and address[0] != "127.0.0.1":
+            raise PermissionError("non-loopback socket disabled in the lab")
+
+
+def bootstrap():
+    if not sys.flags.isolated or not sys.flags.no_site or not sys.flags.dont_write_bytecode:
+        raise SystemExit("Use verify.py")
+    sys.addaudithook(local_only)
+    os.environ["FEISHU_REACTIONS"] = "false"
+    os.environ["HERMES_FEISHU_TEXT_BATCH_DELAY_SECONDS"] = "0.01"
+    core = Path(sys.argv[1]).resolve()
+    if Path(os.environ["HERMES_HOME"]).resolve().parent != Path.cwd() or not (Path.cwd() / ".lab").exists():
+        raise SystemExit("Expected a new isolated lab")
+    sys.path.extend([str(core), sysconfig.get_path("purelib"), str(Path(__file__).resolve().parent)])
+    from hermes_cli.plugins import get_plugin_manager
+    from gateway.platform_registry import platform_registry
+    from tools.registry import registry
+    mgr = get_plugin_manager()
+    mgr.discover_and_load()
+    entry = platform_registry.get("feishu")
+    rows = {k["key"]: k for k in mgr.list_plugins() if "feishu" in k["key"]}
+    provider = "hfc-feishu" if sys.argv[2] in ("enhanced", "restart") else "feishu"
+    if sys.argv[2] in ("baseline", "uninstalled"):
+        assert "hfc-feishu" not in rows
+    if sys.argv[2] in ("rollback", "restart", "enhanced"):
+        assert "hfc-feishu" in rows and "feishu" in rows
+    assert entry and entry.plugin_name == provider, rows
+    expected = {provider}
+    if os.environ.get("HFC_LAB_V5") == "1":
+        assert os.environ["HERMES_FEISHU_CARD_ENABLED"] == "0"
+        legacy = rows["hermes-feishu-card"]
+        assert legacy["source"] == "entrypoint" and legacy["version"] == os.environ["HFC_LAB_COMPAT_VERSION"]
+        if provider == "feishu":
+            expected.add("hermes-feishu-card")
+            assert legacy["hooks"] == 12 and not legacy["error"]
+            code = Path(sys.modules["hermes_feishu_card.hermes_plugin"].__file__).resolve()
+            assert code.is_relative_to(Path(sysconfig.get_path("purelib")).resolve())
+        else:
+            assert not legacy["hooks"] and "hermes_feishu_card.hermes_plugin" not in sys.modules
+    assert {k for k, v in rows.items() if v["enabled"]} == expected, rows
+    hooks = rows[provider]["hooks"]
+    assert rows[provider]["tools"] == 5
+    if provider == "hfc-feishu":
+        from hermes_cli.config import load_config_readonly
+        plugins = load_config_readonly()["plugins"]
+        settings = plugins.get("entries", {}).get(provider, {}).get("settings", {}).get("card", {})
+        expected_hooks = ["pre_llm_call", "post_api_request", "on_tool_start", "post_tool_call"]
+        if plugins.get("stream_reasoning_deltas") is True and settings.get("show_reasoning") is True:
+            expected_hooks.append("on_stream_delta")
+        assert hooks == len(expected_hooks), (hooks, expected_hooks)
+        for name in expected_hooks:
+            assert sum(cb.__module__.endswith(".observations") for cb in mgr.iter_hook_callbacks(name)) == 1, name
+    else:
+        assert hooks == 0
+    if sys.argv[2] == "conflict":
+        assert "disable the official" in rows["hfc-feishu"]["error"]
+    assert "hermes_feishu_card.hook_runtime" not in sys.modules
+    assert Path(sys.modules["hermes_cli"].__file__).resolve().is_relative_to(core)
+    for tool in ["feishu_doc_read", "feishu_drive_list_comments", "feishu_drive_list_comment_replies",
+                 "feishu_drive_reply_comment", "feishu_drive_add_comment"]:
+        assert registry.get_entry(tool), tool
+    assert entry.standalone_sender_fn and entry.thread_reply_anchor
+    factory = entry.adapter_factory
+    if provider == "hfc-feishu" and os.environ.get("HFC_LAB_SINGLE_LINE") == "1":
+        assert isinstance(factory, partial)
+        assert factory.keywords == {"single_line": True, "mist": os.environ.get("HFC_LAB_MIST") == "1"}
+        factory = factory.func
+    official = importlib.import_module(factory.__mro__[int(provider == "hfc-feishu")].__module__)
+    assert Path(official.__file__).resolve().is_relative_to(Path(os.environ["HERMES_HOME"]) / "plugins" / provider)
+    assert official._load_lark_oapi()
+    return platform_registry, provider, hooks, rows.get("hermes-feishu-card", {}).get("hooks", 0)
+
+
+if __name__ != "__main__":
+    raise RuntimeError("Run inside the temporary verification home")
+registry, provider, hooks, v5_hooks = bootstrap()
+
+from approval import gate, gateway_wait  # noqa: E402
+from gateway.config import Platform, PlatformConfig  # noqa: E402
+from gateway.platforms.event import MessageEvent  # noqa: E402
+from gateway.session import SessionSource, build_session_key  # noqa: E402
+from gateway.session_context import set_session_vars, clear_session_vars  # noqa: E402
+from gateway.stream_consumer import GatewayStreamConsumer, StreamConsumerConfig  # noqa: E402
+from loopback import Inbox, buttons  # noqa: E402
+from tools import clarify_gateway  # noqa: E402
+
+
+CHAT, ROOT, THREAD = "lab_chat", "om_lab_root", "lab_topic"
+META = {"thread_id": THREAD, "reply_to_message_id": ROOT}
+
+
+def event_for(user="member-a", incoming="om_lab_a"):
+    source = SessionSource(platform=Platform("feishu"), chat_id=CHAT, chat_type="group",
+                           user_id=user, message_id=incoming, thread_id=THREAD, profile="lab")
+    return MessageEvent(text="lab", source=source, user_id=user, message_id=incoming, reply_to_message_id=ROOT)
+
+
+@contextmanager
+def bound(event):
+    source = event.source
+    key = build_session_key(source)
+    tokens = set_session_vars(platform="feishu", chat_id=CHAT, chat_type="group", user_id=event.user_id,
+                              thread_id=THREAD, session_id="lab", session_key=key, profile=source.profile,
+                              message_id=event.message_id, turn_event=event)
+    try:
+        yield key
+    finally:
+        clear_session_vars(tokens)
+
+
+def click(adapter, button, who="member-a", chat=CHAT):
+    mid, value = button
+    return adapter._on_webhook_card_action({"event": {
+        "operator": {"open_id": who}, "context": {"open_chat_id": chat, "open_message_id": mid},
+        "action": {"value": value}}})
+
+
+class Native(unittest.IsolatedAsyncioTestCase):
+    stock_close_retried = False
+
+    async def asyncSetUp(self):
+        self.im = await self.enterAsyncContext(Inbox())
+        self.adapter = self.make_adapter("lab-app")
+
+    def make_adapter(self, app):
+        rules = {"lab_group": {"allowlist": ["member-a", "member-b"], "require_mention": False}}
+        config = PlatformConfig(enabled=True, extra={"app_id": app, "app_secret": "local-only",
+                                                     "verification_token": "local-token", "encrypt_key": "local-key",
+                                                     "admins": ["member-a"], "group_rules": rules})
+        adapter = registry.create_adapter("feishu", config)
+        self.assertIsNotNone(adapter)
+        self.assertEqual(adapter.platform.value, "feishu")
+        adapter._client = adapter._build_lark_client(self.im.domain)
+        adapter._loop = asyncio.get_running_loop()
+        self.addCleanup(adapter._shutdown_sdk_executor)
+        return adapter
+
+    async def asyncTearDown(self):
+        self.assertEqual(self.im.uuid_conflicts, 0)
+
+    async def test_exclusive_link_and_rolling_input(self):
+        from link import connected
+
+        got = []
+
+        async def answer(event):
+            got.append((event.sender_id(), event.text, event.source.thread_id))
+            return "reply-" + event.text
+
+        self.adapter.set_message_handler(answer)
+        self.addAsyncCleanup(self.adapter.cancel_background_tasks)
+        sequence = ["baseline", "conflict", "enhanced", "restart", "rollback", "uninstalled"]
+        stage = sequence.index(sys.argv[2])
+        async with connected(self.adapter, self.im) as ws:
+            if stage and len(sys.argv) == 3:
+                await ws.message("member-a", sequence[stage - 1])
+            await ws.message("intruder", "invalid-" + sys.argv[2])
+            await ws.message("member-a", sys.argv[2])
+            await ws.message("member-a", sys.argv[2])
+            await self.im.wait_count(1)
+            await asyncio.wait_for(asyncio.gather(*self.adapter._background_tasks), 5)
+            self.assertEqual(got, [("member-a", sys.argv[2], THREAD)])
+            self.assertEqual(len(self.im.messages), 1)
+            reply = next(iter(self.im.messages.values()))
+            self.assertIn("reply-" + sys.argv[2], reply.content)
+            self.assertTrue(reply.threaded)
+            self.assertEqual(reply.kind, "interactive" if provider == "hfc-feishu" else "text")
+            if provider == "hfc-feishu":
+                card = json.loads(reply.content)
+                if os.environ.get("HFC_LAB_SINGLE_LINE") == "1":
+                    self.assertNotIn("header", card)
+                    self.assertEqual(card["body"]["elements"][0]["element_id"], "turn_status")
+                    self.assertIn("已完成", reply.content)
+                else:
+                    self.assertEqual(card["header"]["title"]["content"], "Hermes Agent · 已完成")
+
+        Native.stock_close_retried = ws.stock_retry
+
+    async def test_standalone_cron_text_and_files_stay_in_topic(self):
+        from unittest.mock import patch
+        send = registry.get("feishu").standalone_sender_fn
+        module = importlib.import_module(send.__module__)
+        attachment = Path("lab-attachment.txt").resolve()
+        attachment.write_bytes(b"test document")
+        with patch.object(module, "FEISHU_DOMAIN", self.im.domain):
+            for msg in ("scheduled", ""):
+                result = await send(self.adapter.config, CHAT, msg, thread_id=THREAD,
+                                    media_files=[(str(attachment), False)])
+                self.assertTrue(result.get("success"), result)
+            self.im.reject_upload = True
+            failed = await send(self.adapter.config, CHAT, "text survives", thread_id=THREAD,
+                                media_files=[(str(attachment), False)])
+        self.assertFalse(failed.get("success"))
+        self.assertIn("error", failed)
+        self.assertEqual(self.im.uploads, [b"test document"] * 3)
+        self.assertEqual([m.kind for m in self.im.messages.values()], ["text", "file", "file", "text"])
+        self.assertTrue(all(m.threaded for m in self.im.messages.values()))
+        self.assertEqual(self.im.link.links, 0)
+
+    async def test_original_sender_and_topic(self):
+        result = await self.adapter.send(CHAT, "normal", reply_to=ROOT, metadata=META)
+        self.assertTrue(result.success, result.error)
+        sent = self.im.messages[result.message_id]
+        self.assertEqual((sent.kind, sent.anchor, sent.threaded), ("text", ROOT, True))
+        self.assertEqual(json.loads(sent.content)["text"], "normal")
+        self.assertEqual(len(self.im.messages), 1)
+
+    async def test_official_inbound_dedup_through_base_delivery(self):
+        received = []
+
+        async def answer(event):
+            received.append(event)
+            return "reply from handler"
+
+        self.adapter.set_message_handler(answer)
+        self.addAsyncCleanup(self.adapter.cancel_background_tasks)
+        sequence = ["baseline", "conflict", "enhanced", "restart", "rollback", "uninstalled"]
+        stage = sequence.index(sys.argv[2])
+
+        async def accept(phase):
+            msg = SimpleNamespace(message_id="om_ingress_" + phase, chat_id=CHAT, chat_type="p2p",
+                                  message_type="text", content=json.dumps({"text": "inbound"}), mentions=[])
+            sender = SimpleNamespace(sender_type="user", sender_id=SimpleNamespace(open_id="ou_lab"))
+            await self.adapter._handle_message_event_data(
+                SimpleNamespace(event=SimpleNamespace(sender=sender, message=msg)))
+
+        if stage:
+            await accept(sequence[stage - 1])
+            self.assertFalse(self.adapter._pending_text_batches)
+        await accept(sequence[stage])
+        await accept(sequence[stage])
+        await self.im.wait_count(1)
+        if self.adapter._background_tasks:
+            await asyncio.wait_for(asyncio.gather(*self.adapter._background_tasks), 5)
+        self.assertEqual(len(received), 1)
+        event = received[0]
+        self.assertEqual((event.text, event.sender_id()), ("inbound", "ou_lab"))
+        self.assertEqual(len(self.im.messages), 1)
+        sent = next(iter(self.im.messages.values()))
+        self.assertEqual(sent.anchor, event.message_id)
+        self.assertFalse(sent.threaded)
+        if provider == "hfc-feishu":
+            self.assertEqual(self.im.answers(), ["reply from handler"])
+        else:
+            self.assertEqual(json.loads(sent.content)["text"], "reply from handler")
+
+
+class Enhanced(Native):
+    async def test_layout_switch_replays_original_bytes_and_destination(self):
+        from uuid import uuid4
+        from gateway import delivery_ledger as ledger
+
+        adapter = self.adapter
+        module = importlib.import_module(type(adapter).__module__)
+        facts = importlib.import_module(module.__package__ + ".facts")
+        info = facts.Facts((facts.Step("read_file", "success", 34),), "demo", "custom", 5749, 245, 3015, 1000000)
+        # Golden payloads rendered from the archived a7 ZIP, with and without tools.
+        golden_a7 = {4: "9d55eb5578e4365f97471584a5a3c4466dc42c22eddd5c144acbeab7707c3ec6",
+                     5: "7c712815175098d33129eb4359899fb723556802f8810366deafa6a3204fd27d"}
+        old = [facts.Facts(steps, "route/demo", "custom", 5749, 245, 3015, 1000000) for steps in (info.tools, ())]
+        # Rendered independently from the archived a8 ZIP. Same answer, different
+        # inbound messages and layouts: the later PATCH must not change the first card.
+        golden_a8 = {8: (False, "ce7fab77527e045fb0206accab6719dce481dabe51f57b301d13f0f39dde36c6"),
+                     9: (True, "89325a02af116a7b59568c07223498aa8778f7b05a61bd36841232657b21a375")}
+        a8 = [facts.Facts(steps, "route/deepseek-v4.1-flash", "custom", 5749, 245, 3015, 1000000)
+              for steps in ((), info.tools)]
+        expected_cards = {}
+        for index, (seconds, details, edit) in enumerate(((0, None, False), (6, None, True),
+                                                          (6, info, False), (0, info, True),
+                                                          (6, old[0], False), (0, old[1], True),
+                                                          (6, info, True), (0, None, False),
+                                                          (0, a8[0], False), (6, a8[1], True))):
+            event = event_for(incoming=f"om_layout_{index}")
+            key = build_session_key(event.source)
+            text = "**layout replay a8**" if index in golden_a8 else f"**layout replay {index}**"
+            oid = ledger.compute_obligation_id(key, event.message_id, text)
+            profile = adapter._delivery_profile()
+            ledger.record_obligation(obligation_id=oid, session_key=key, platform="feishu", chat_id=CHAT,
+                                     thread_id=THREAD, adapter_profile=profile, content=text)
+            ledger.mark_attempting(oid)
+            owner = module.Owner(adapter._app_id, profile, CHAT, THREAD, "member-a", key, event.message_id, ROOT)
+            if index in golden_a7:
+                body = module.render(text, seconds=seconds, info=details, single_line=True, _replay_a7=True)
+                self.assertEqual(module.digest(body).hex(), golden_a7[index])
+            elif index in golden_a8:
+                mist, expected = golden_a8[index]
+                body = module.render(text, seconds=seconds, info=details, single_line=True, mist=mist, _replay_a8=True)
+                self.assertEqual(module.digest(body).hex(), expected)
+                self.assertNotEqual(body, module.render(text, seconds=seconds, info=details, single_line=True, mist=mist))
+            elif index >= 6:
+                body = module.render(text, seconds=seconds, info=details, single_line=True, mist=not adapter._mist)
+            else:
+                body = module.render(text, seconds=seconds, info=details, single_line=not adapter._single_line)
+            nonce = str(uuid4())
+            initial = await adapter.wire.write(owner, body, "", nonce)
+            self.assertEqual(initial.state, "confirmed")
+            expected_cards[initial.message_id] = body
+            target = initial.message_id if edit else ""
+            write = module.Write(owner, target, nonce, module.digest(body), seconds, details)
+            self.assertTrue(module.remember(module.get_process_hermes_home(), oid, profile, write))
+            # An initial attempt (attempts=0) is not a recovery claim. Let
+            # Hermes authorize the retry, without editing its SQLite records.
+            ledger.mark_failed(oid, "send_path_degraded")
+            [claim] = ledger.sweep_failed_for_runtime("feishu", profile=profile)
+            self.assertEqual((claim["obligation_id"], claim["attempts"]), (oid, 1))
+            original = claim["marker"] + claim["content"]
+            before = len(self.im.requests)
+            self.assertIsNone(await adapter._reconcile(CHAT, original, {"thread_id": "wrong"}))
+            self.assertIsNone(await adapter._reconcile("wrong", original, {"thread_id": THREAD}))
+            self.assertEqual(len(self.im.requests), before)
+            result = await adapter._reconcile(CHAT, original, {"thread_id": THREAD})
+            self.assertTrue(result.success)
+            self.assertEqual(result.message_id, initial.message_id)
+            self.assertEqual(self.im.requests[before:], [("patch", target) if edit else ("send", nonce)])
+            self.assertEqual({k: m.content for k, m in self.im.messages.items()}, expected_cards)
+            self.assertEqual(len(self.im.messages), index + 1)
+            ledger.mark_delivered(oid)
+            self.assertIsNone(await adapter._reconcile(CHAT, original, {"thread_id": THREAD}))
+            self.assertEqual(len(self.im.requests), before + 1)
+
+    def stream(self):
+        cfg = StreamConsumerConfig(chat_type="group", cursor="", edit_interval=0.01, buffer_threshold=1)
+        consumer = GatewayStreamConsumer(self.adapter, CHAT, cfg, metadata=dict(META), initial_reply_to_id=ROOT)
+        task = asyncio.create_task(consumer.run())
+        self.addCleanup(task.cancel)
+        return consumer, task
+
+    async def finish(self, consumer, task, answer):
+        consumer.on_delta(answer)
+        consumer.finish()
+        await asyncio.wait_for(task, 6)
+        self.assertTrue(consumer.final_response_sent)
+
+    async def test_body_and_attachment_track_separate_outcomes(self):
+        path = Path("gateway-document.txt").resolve()
+        path.write_bytes(b"file contents")
+        event = event_for(incoming="om_file")
+        results = []
+        result, _ = await self.adapter.send_final_ledgered(
+            event, build_session_key(event.source), "message body", dict(META), reply_to=ROOT)
+        self.assertTrue(result.success)
+        for refused in (False, True):
+            self.im.reject_upload = refused
+            await self.adapter._deliver_media_attachments(
+                event, [(str(path), False)], [], force_document_attachments=True, human_delay=0,
+                metadata=dict(META), record_delivery=results.append)
+        self.assertEqual([r.success for r in results], [True, False])
+        self.assertEqual(self.im.uploads, [b"file contents"] * 2)
+        self.assertEqual(self.im.answers(), ["message body"])
+        self.assertEqual(sum(m.kind == "file" for m in self.im.messages.values()), 1)
+        self.assertTrue(all(m.threaded for m in self.im.messages.values()))
+
+    async def test_normal_stream_real_sdk(self):
+        with bound(event_for()):
+            c, task = self.stream()
+            c.on_delta("alpha")
+            await self.im.wait_count(1)
+            await self.finish(c, task, " beta")
+        self.assertEqual(self.im.answers(), ["alpha beta"])
+        self.assertEqual([k for k, _ in self.im.requests], ["send", "patch"])
+
+    async def test_parallel_same_topic_different_senders_reversed(self):
+        a, b = event_for(), event_for("member-b", "om_lab_b")
+        self.assertEqual(build_session_key(a.source), build_session_key(b.source))
+        with bound(a):
+            ca, ta = self.stream()
+            ca.on_delta("first")
+            await self.im.wait_count(1)
+        with bound(b):
+            cb, tb = self.stream()
+            cb.on_delta("second")
+            await self.im.wait_count(2)
+        await self.finish(cb, tb, "-B")
+        await self.finish(ca, ta, "-A")
+        self.assertEqual(self.im.answers(), ["first-A", "second-B"])
+        self.assertTrue(all(m.anchor == ROOT and m.threaded for m in self.im.messages.values()))
+
+    async def test_official_topic_admission_and_next_question(self):
+        received = []
+
+        async def answer(event):
+            received.append(event)
+            return "answer " + event.text
+
+        self.adapter.set_message_handler(answer)
+        self.addAsyncCleanup(self.adapter.cancel_background_tasks)
+        for index, who in enumerate(["outsider", "member-a", "member-b", "member-a"]):
+            msg = SimpleNamespace(message_id=f"om_topic_{index}", chat_id="lab_group", chat_type="group",
+                                  message_type="text", content=json.dumps({"text": str(index)}), mentions=[],
+                                  thread_id=THREAD, root_id=ROOT, parent_id=ROOT)
+            sender = SimpleNamespace(sender_type="user", sender_id=SimpleNamespace(open_id=who))
+            await self.adapter._handle_message_event_data(
+                SimpleNamespace(event=SimpleNamespace(sender=sender, message=msg)))
+            if not index:
+                self.assertFalse(self.adapter._pending_text_batches)
+                continue
+            await self.im.wait_count(index)
+            await asyncio.wait_for(asyncio.gather(*self.adapter._background_tasks), 5)
+        self.assertEqual([e.sender_id() for e in received], ["member-a", "member-b", "member-a"])
+        self.assertEqual([e.reply_to_message_id for e in received], [ROOT, ROOT, None])
+        self.assertEqual(self.im.answers(), ["answer 1", "answer 2", "answer 3"])
+        self.assertEqual([m.anchor for m in self.im.messages.values()], [ROOT, ROOT, "om_topic_3"])
+        self.assertTrue(all(m.threaded for m in self.im.messages.values()))
+
+    async def test_cannot_bind_without_task_identity(self):
+        os.environ["HERMES_SESSION_MESSAGE_ID"] = "om_lab_a"
+        try:
+            self.assertFalse(await self.adapter.send_stream_frame("", chat_id=CHAT, turn_id="x", reply_to=ROOT))
+        finally:
+            del os.environ["HERMES_SESSION_MESSAGE_ID"]
+        self.assertFalse(self.im.requests)
+
+    async def test_second_close_and_native_reentry(self):
+        with bound(event_for()):
+            frame = self.adapter.send_stream_frame
+            route = dict(chat_id=CHAT, turn_id="stream", reply_to=ROOT)
+            self.assertTrue(await frame("", **route))
+            self.assertTrue(await frame("answer", finalize=True, **route))
+            self.assertTrue(await frame("answer", finalize=True, **route))
+            self.assertFalse(await frame("late", **route))
+            with_result = await self.adapter.send(CHAT, "answer", ROOT, {**META, "notify": True})
+            self.assertTrue(with_result.success)
+        self.assertEqual(self.im.answers(), ["answer"])
+        self.assertEqual(len(self.im.requests), 1)
+
+    async def test_ack_lost_after_create(self):
+        self.im.drop = 1
+        with bound(event_for()):
+            await self.finish(*self.stream(), "committed before disconnect")
+        self.assertEqual(len(self.im.messages), 1)
+        self.assertEqual(self.im.answers(), ["committed before disconnect"])
+        self.assertEqual(len(self.im.requests), 2)
+        self.assertEqual(self.im.requests[0], self.im.requests[1])
+
+    async def test_disconnect_before_first_write(self):
+        self.im.drop_before = 1
+        with bound(event_for()):
+            await self.finish(*self.stream(), "not committed at first")
+        self.assertEqual(self.im.answers(), ["not committed at first"])
+        self.assertEqual(len(self.im.requests), 2)
+        self.assertEqual(self.im.requests[0], self.im.requests[1])
+
+    async def test_ack_lost_after_patch(self):
+        self.im.drop_edits = 1
+        with bound(event_for()):
+            c, task = self.stream()
+            c.on_delta("draft")
+            await self.im.wait_count(1)
+            await self.finish(c, task, " and rest")
+        self.assertEqual(len(self.im.messages), 1)
+        self.assertEqual(self.im.answers(), ["draft and rest"])
+        self.assertEqual([k for k, _ in self.im.requests], ["send", "patch", "patch"])
+
+    async def test_lost_preview_receipt_must_not_create_native_copy(self):
+        self.im.drop = 1
+        with bound(event_for()):
+            c, task = self.stream()
+            c.on_delta("preview")
+            await self.im.wait_count(1)
+            await self.finish(c, task, " plus tail")
+        self.assertEqual(len(self.im.messages), 1)
+        self.assertEqual(self.im.answers(), ["preview plus tail"])
+
+    async def test_no_ack_at_all_reports_uncertainty(self):
+        self.im.drop = 9
+        with bound(event_for()):
+            c, task = self.stream()
+            c.on_delta("unconfirmed")
+            c.finish()
+            await asyncio.wait_for(task, 6)
+            self.assertTrue(c.delivery_uncertain)
+        self.assertEqual(len(self.im.messages), 1)
+        self.assertEqual(len({nonce for kind, nonce in self.im.requests if kind == "send"}), 1)
+        self.assertLessEqual(len(self.im.requests), 4)
+
+    async def test_replay_does_not_swallow_independent_notice(self):
+        with bound(event_for()):
+            await self.finish(*self.stream(), "same")
+            result = await self.adapter.send(CHAT, "same", ROOT, META)
+            self.assertTrue(result.success)
+        self.assertEqual(len(self.im.messages), 2)
+        self.assertEqual(self.im.answers(), ["same"])
+
+    async def test_notification_from_another_task_is_not_a_stream_replay(self):
+        with bound(event_for()):
+            await self.finish(*self.stream(), "same")
+            result = await self.adapter.send(CHAT, "same", ROOT, {**META, "notify": True})
+            self.assertTrue(result.success)
+        self.assertEqual(len(self.im.messages), 2)
+        self.assertEqual(self.im.answers(), ["same"])
+
+    async def test_ledger_after_stream_uses_existing_receipt(self):
+        event = event_for(incoming="om_after_stream")
+        with bound(event):
+            await self.finish(*self.stream(), "same")
+        result, _ = await self.adapter.send_final_ledgered(
+            event, build_session_key(event.source), "same", dict(META), reply_to=ROOT)
+        self.assertTrue(result.success)
+        self.assertEqual(len(self.im.requests), 1)
+        self.assertEqual(self.im.answers(), ["same"])
+
+    async def test_inbound_alias_reenters_the_original_ledger_receipt(self):
+        event = event_for(incoming="om_ledger_alias")
+        with bound(event):
+            await self.finish(*self.stream(), "same topic")
+        for anchor in (event.message_id, None, ROOT):
+            result, _ = await self.adapter.send_final_ledgered(
+                event, build_session_key(event.source), "same topic", {"thread_id": THREAD}, reply_to=anchor)
+            self.assertTrue(result.success, result.error)
+        self.assertEqual(len(self.im.messages), 1)
+        self.assertEqual(len(self.im.requests), 1)
+
+    async def test_rejected_card_native_receipt_is_also_idempotent(self):
+        event = event_for(incoming="om_rejected")
+        self.im.reject_next = True
+        receipts = []
+        for _ in range(2):
+            result, _ = await self.adapter.send_final_ledgered(
+                event, build_session_key(event.source), "native once", dict(META), reply_to=ROOT)
+            self.assertTrue(result.success, result.error)
+            receipts.append(result.message_id)
+        self.assertEqual(receipts[0], receipts[1])
+        self.assertEqual(len(self.im.messages), 1)
+        self.assertEqual(len(self.im.requests), 2)
+
+    async def test_foreign_sender_and_profile_cannot_close_other_card(self):
+        route = dict(chat_id=CHAT, turn_id="stream", reply_to=ROOT)
+        with bound(event_for()):
+            self.assertTrue(await self.adapter.send_stream_frame("", **route))
+            self.assertTrue(await self.adapter.send_stream_frame("a", **route))
+        another = event_for("member-b", "om_lab_b")
+        with bound(another):
+            self.assertFalse(await self.adapter.send_stream_frame("wrong", finalize=True, **route))
+        other_profile = event_for()
+        other_profile.source.profile = "foreign"
+        with bound(other_profile):
+            self.assertFalse(await self.adapter.send_stream_frame("wrong", finalize=True, **route))
+        with bound(event_for()):
+            second_bot = self.make_adapter("lab-other")
+            self.assertFalse(await second_bot.send_stream_frame("wrong", finalize=True, **route))
+            self.assertTrue(await self.adapter.send_stream_frame("right", finalize=True, **route))
+        self.assertEqual(self.im.answers(), ["right"])
+
+    async def test_two_equal_replies_from_different_messages_are_distinct(self):
+        for msg in ("om_first", "om_second"):
+            with bound(event_for(incoming=msg)):
+                await self.finish(*self.stream(), "identical")
+        self.assertEqual(self.im.answers(), ["identical", "identical"])
+        self.assertEqual(len(self.im.by_uuid), 2)
+
+    async def test_empty_final_closes_seed_without_waking_a_late_frame(self):
+        with bound(event_for()):
+            frame = self.adapter.send_stream_frame
+            kw = dict(chat_id=CHAT, turn_id="empty", reply_to=ROOT)
+            self.assertTrue(await frame("", **kw))
+            self.assertTrue(await frame("", finalize=True, **kw))
+            self.assertFalse(await frame("late", **kw))
+        self.assertFalse(self.im.requests)
+
+    async def test_known_rejection_retains_full_native_reply(self):
+        self.im.reject_next = True
+        with bound(event_for()):
+            await self.finish(*self.stream(), "fallback")
+        self.assertEqual(len(self.im.messages), 1)
+        msg = next(iter(self.im.messages.values()))
+        self.assertEqual((msg.kind, msg.anchor, json.loads(msg.content)["text"]), ("text", ROOT, "fallback"))
+
+    async def prompt(self, kind):
+        consumer, task = self.stream()
+        consumer.on_delta("before")
+        await self.im.wait_count(1)
+        ack = consumer.close_for_approval_prompt(reason=kind, reopen=kind == "Clarify")
+        self.assertTrue(await asyncio.wait_for(ack[0], 5))
+        return consumer, task
+
+    async def approval(self, choice, channel="direct"):
+        from gateway.config import GatewayConfig, StreamingConfig
+        from gateway.display_config import resolve_display_setting
+        from gateway.run import GatewayRunner
+        from gateway.run_turn_runner import TurnRunner, run_turn_stream_consumer
+        from gateway.session import SessionContext
+        from gateway.turn_context import TurnContext
+
+        event = event_for()
+        source = event.source
+        key = build_session_key(source)
+        runner = GatewayRunner(GatewayConfig(
+            sessions_dir=Path(os.environ["HERMES_HOME"]) / "sessions",
+            streaming=StreamingConfig(enabled=True, cursor="", buffer_threshold=1, edit_interval=0.01)))
+        self.addCleanup(runner.close_all_session_db_handles)
+        runner.adapters[source.platform] = self.adapter
+        context = SessionContext(source=source, connected_platforms=[source.platform], home_channels={},
+                                 actor_user_id=event.user_id, turn_event=event, session_key=key, session_id="lab")
+        tokens = runner._set_session_env(context)
+        try:
+            loop = asyncio.get_running_loop()
+            anchor = runner._reply_anchor_for_event(event)
+            self.assertEqual(anchor, ROOT)
+            _, _, metadata = runner._run_agent_progress_threading(source, anchor, False)
+            ctx = TurnContext(source=source, session_key=key, session_id="lab", _status_chat_id=CHAT,
+                              _status_thread_metadata=metadata, event_message_id=anchor,
+                              inbound_message_id=event.message_id, _status_adapter_pinned=self.adapter,
+                              resolve_display_setting=resolve_display_setting, user_config={}, _loop_for_step=loop)
+            turn = TurnRunner(runner, ctx)
+            consumer, delta, _, _ = turn._setup_stream_consumer("feishu")
+            self.assertIsNotNone(consumer)
+            self.assertIsNotNone(delta)
+            task = asyncio.create_task(run_turn_stream_consumer(ctx.stream_consumer_holder, "lab"))
+            self.addCleanup(task.cancel)
+            delta("before")
+            await self.im.wait_count(1)
+            published = loop.create_future()
+
+            def notify(data):
+                turn._approval_notify_sync(data)
+                loop.call_soon_threadsafe(published.set_result, data["request_id"])
+
+            # The original sync-to-async approval path, no tool execution.
+            waiting = asyncio.create_task(asyncio.to_thread(
+                gateway_wait._await_gateway_decision, key, notify,
+                {"command": "lab display only", "description": "offline", "pattern_key": "example",
+                 "allow_permanent": False, "allow_session": False}))
+            rid = await asyncio.wait_for(published, 12)
+            try:
+                btn = self.im.button("hermes_action", choice)
+                issued = self.im.messages[btn[0]].content
+                self.assertIn("Hermes Agent · 等待审批", issued)
+                self.assertIn("完整命令", issued)
+                self.assertIn("lab display only", issued)
+                self.assertNotIn("hfc_action", issued)
+                self.assertEqual({b["value"]["hermes_action"] for b in buttons(json.loads(issued))},
+                                 {"approve_once", "deny"})
+                click(self.adapter, btn, who="not-admitted")
+                click(self.adapter, btn, chat="other")
+                spoof = ("om_another_card", btn[1])
+                self.assertNotIn("card", click(self.adapter, spoof))
+                hidden = (btn[0], {**btn[1], "hermes_action": "approve_always"})
+                self.assertNotIn("card", click(self.adapter, hidden))
+                self.assertFalse(waiting.done())
+                if channel == "direct":
+                    response = click(self.adapter, btn)
+                else:
+                    from transports import deliver_action
+                    response = await deliver_action(self.adapter, btn, CHAT, "member-a", channel)
+                self.assertIn("card", response)
+                self.assertIn("选择已记录", str(response["card"]))
+                self.assertNotIn("hermes_action", str(response["card"]))
+                # The first resolver has been scheduled but cannot have run on
+                # this loop yet. A competing click cannot present a second result.
+                other = "approve_once" if choice == "deny" else "deny"
+                self.assertNotIn("card", click(self.adapter, self.im.button("hermes_action", other)))
+                decision = await asyncio.wait_for(asyncio.shield(waiting), 5)
+                self.assertNotIn("card", click(self.adapter, btn))
+            finally:
+                if not waiting.done():
+                    gate.withdraw_gateway_approval(key, rid, "session_closed")
+                    await asyncio.wait_for(waiting, 4)
+            self.assertEqual(decision["choice"], "once" if choice == "approve_once" else "deny")
+            self.assertEqual(gate.pending_gateway_approval_count(), 0)
+            delta("after " + decision["choice"])
+            consumer.finish()
+            await asyncio.wait_for(task, 6)
+            self.assertTrue(consumer.final_response_sent)
+        finally:
+            runner._clear_session_env(tokens)
+        self.assertEqual(self.im.answers(), ["before", "after " + decision["choice"]])
+        self.assertEqual(len(self.im.messages), 3)
+
+    async def test_approval_then_buffered_answer(self):
+        await self.approval("approve_once")
+
+    async def test_signed_http_approval_and_continuation(self):
+        await self.approval("approve_once", "webhook")
+
+    async def test_websocket_denial_and_continuation(self):
+        await self.approval("deny", "websocket")
+
+    async def test_preprompt_fallback_keeps_uuid_and_topic(self):
+        await self.prelude(1, True)
+
+    async def test_preprompt_missing_all_receipts(self):
+        await self.prelude(9, False)
+
+    async def prelude(self, drops, delivered):
+        self.im.drop = drops
+        with bound(event_for()):
+            consumer, task = self.stream()
+            await asyncio.sleep(0)
+            ack, _ = consumer.close_for_approval_prompt(placeholder="prelude")
+            self.assertEqual(await asyncio.wait_for(ack, 5), delivered)
+            consumer.finish()
+            await asyncio.wait_for(task, 5)
+        self.assertEqual(len(self.im.messages), 1)
+        self.assertEqual(self.im.answers(), ["prelude"])
+        self.assertTrue(all(m.anchor == ROOT and m.threaded for m in self.im.messages.values()))
+
+    async def test_concurrent_long_approval_and_deny_only_keep_original_requests(self):
+        key = build_session_key(event_for().source)
+        waiting = []
+        commands = ["visible-" + "x" * 3300 + "-end", "unsafe-fence-" + "y" * 3400 + "`" * 3]
+        loop = asyncio.get_running_loop()
+        try:
+            for command in commands:
+                ready = loop.create_future()
+
+                def notify(data, future=ready):
+                    loop.call_soon_threadsafe(future.set_result, data["request_id"])
+
+                task = asyncio.create_task(asyncio.to_thread(
+                    gateway_wait._await_gateway_decision, key, notify,
+                    {"command": command, "description": "lab display only", "pattern_key": "lab",
+                     "allow_session": False, "allow_permanent": False}))
+                rid = await asyncio.wait_for(ready, 5)
+                waiting.append((rid, task))
+                result = await self.adapter.send_exec_approval(
+                    CHAT, command, key, metadata=META, request_id=rid, allow_permanent=False, allow_session=False)
+                self.assertTrue(result.success)
+            self.assertNotEqual(waiting[0][0], waiting[1][0])
+            self.assertEqual(gate.pending_gateway_approval_count(), 2)
+            full, long_card, deny_only = list(self.im.messages.values())
+            self.assertIn(commands[0], full.content)
+            self.assertIn("approve_once", long_card.content)
+            self.assertNotIn("approve_once", deny_only.content)
+            mid = list(self.im.messages)[-1]
+            values = [button["value"] for button in buttons(json.loads(deny_only.content))]
+            self.assertEqual([v["hermes_action"] for v in values], ["deny"])
+            denied = (mid, values[0])
+            self.assertNotIn("card", click(self.adapter, (mid, {**values[0], "hermes_action": "approve_once"})))
+            self.assertIn("card", click(self.adapter, denied))
+            self.assertEqual((await asyncio.wait_for(asyncio.shield(waiting[1][1]), 4))["choice"], "deny")
+            self.assertNotIn("card", click(self.adapter, denied))
+            self.assertFalse(waiting[0][1].done())
+            self.assertIn("card", click(self.adapter, self.im.button("hermes_action", "approve_once")))
+            self.assertEqual((await asyncio.wait_for(asyncio.shield(waiting[0][1]), 4))["choice"], "once")
+            self.assertEqual(gate.pending_gateway_approval_count(), 0)
+        finally:
+            for rid, task in waiting:
+                if not task.done():
+                    gate.withdraw_gateway_approval(key, rid, "session_closed")
+                    await asyncio.wait_for(task, 4)
+
+    async def test_clarify_typed_other_and_multi_select(self):
+        with bound(event_for()) as key:
+            choices = ["red", "blue", "green"]
+            for ident, multi, text in (("custom", False, "silver"), ("several", True, "1 3")):
+                entry = clarify_gateway.register(ident, key, "colour", choices, multi_select=multi)
+                sent = await self.adapter.send_clarify(CHAT, "colour", choices, ident, key, META)
+                self.assertTrue(sent.success)
+                if not multi:
+                    other = self.im.button("hermes_clarify_action", "other")
+                    self.assertIn("card", click(self.adapter, other))
+                self.assertTrue(entry.awaiting_text)
+                self.assertEqual(clarify_gateway.attempt_text_response(ident, text), "resolved")
+                value = await asyncio.to_thread(clarify_gateway.wait_for_response, ident, 2)
+                self.assertEqual(json.loads(value) if multi else value, ["red", "green"] if multi else "silver")
+                self.assertEqual(clarify_gateway.attempt_text_response(ident, text), "no_pending")
+                self.assertFalse(clarify_gateway.has_pending(key))
+
+    async def test_expired_approval_is_not_shown_as_accepted(self):
+        with bound(event_for()) as key:
+            result = await self.adapter.send_exec_approval(
+                CHAT, "lab display only", key, metadata=META, request_id="no-longer-active",
+                allow_permanent=False, allow_session=False)
+            self.assertTrue(result.success)
+            btn = self.im.button("hermes_action", "approve_once")
+            self.assertNotIn("card", click(self.adapter, btn))
+            self.assertEqual(gate.pending_gateway_approval_count(), 0)
+
+    async def test_denial_then_buffered_explanation(self):
+        await self.approval("deny")
+
+    async def test_clarify_reopens_stream(self):
+        with bound(event_for()) as key:
+            consumer, task = await self.prompt("Clarify")
+            ident = "clarify-lab"
+            choices = ["red", "blue"]
+            clarify_gateway.register(ident, key, "colour", choices)
+            result = await self.adapter.send_clarify(CHAT, "colour", choices, ident, key, META)
+            self.assertTrue(result.success)
+            btn = self.im.button("hermes_clarify_action", "1")
+            self.assertNotIn("card", click(self.adapter, ("om_other", btn[1])))
+            self.assertIn("card", click(self.adapter, btn))
+            answer = await asyncio.to_thread(clarify_gateway.wait_for_response, ident, 2)
+            self.assertEqual(answer, "blue")
+            self.assertNotIn("card", click(self.adapter, btn))
+            await self.finish(consumer, task, "after " + answer)
+        self.assertEqual(self.im.answers(), ["before", "after blue"])
+        self.assertEqual(len(self.im.messages), 3)
+
+    async def test_ledger_receipt_after_context_clear(self):
+        event = event_for()
+        key = build_session_key(event.source)
+        for _ in range(2):
+            receipt, adapter = await self.adapter.send_final_ledgered(
+                event, key, "non-streaming result", dict(META), reply_to=ROOT)
+            self.assertTrue(receipt.success, receipt.error)
+            self.assertIs(adapter, self.adapter)
+            self.assertIsNone(self.adapter._ledger_owner.get())
+        self.assertEqual(len(self.im.messages), 1)
+        self.assertEqual(self.im.answers(), ["non-streaming result"])
+        from gateway.delivery_ledger import compute_obligation_id
+        obligation = compute_obligation_id(key, event.message_id, "non-streaming result")
+        connection = sqlite3.connect((Path(os.environ["HERMES_HOME"]) / "state.db").as_uri() + "?mode=ro", uri=True)
+        try:
+            row = connection.execute(
+                "SELECT state, platform, thread_id FROM delivery_obligations WHERE obligation_id=?", (obligation,)
+            ).fetchone()
+            self.assertEqual(row, ("delivered", "feishu", THREAD))
+        finally:
+            connection.close()
+
+    async def test_ledger_lost_first_receipt(self):
+        event = event_for(incoming="om_ledger_lost")
+        self.im.drop = 1
+        result, _ = await self.adapter.send_final_ledgered(
+            event, build_session_key(event.source), "ledger retry", dict(META), reply_to=ROOT)
+        self.assertTrue(result.success)
+        self.assertEqual(self.im.answers(), ["ledger retry"])
+        self.assertEqual(len(self.im.requests), 2)
+        self.assertEqual(self.im.requests[0], self.im.requests[1])
+
+    async def test_merged_turn_has_no_owner(self):
+        event = event_for(incoming="om_merged")
+        event.user_id = ""
+        result, _ = await self.adapter.send_final_ledgered(
+            event, build_session_key(event.source), "ambiguous", dict(META), reply_to=ROOT)
+        self.assertTrue(result.success)
+        self.assertEqual(self.im.messages[result.message_id].kind, "text")
+        self.assertFalse(self.adapter.book.slots)
+
+
+class Restart(Native):
+    async def test_boot_does_not_reclaim_delivered_reply(self):
+        from gateway.delivery_ledger import sweep_recoverable
+        self.assertEqual(sweep_recoverable(deliverable_platforms={"feishu"}), [])
+        self.assertFalse(self.adapter.book.slots)
+        self.assertFalse(self.im.requests)
+
+    async def test_no_old_approval_or_turn_after_restart(self):
+        stale = ("om_old", {"hermes_action": "approve_once", "approval_id": 1})
+        self.assertNotIn("card", click(self.adapter, stale))
+        self.assertFalse(self.adapter._approval_state)
+        self.assertEqual(gate.pending_gateway_approval_count(), 0)
+        with bound(event_for()):
+            self.assertFalse(await self.adapter.send_stream_frame(
+                "old", finalize=True, chat_id=CHAT, reply_to=ROOT, turn_id="old"))
+        self.assertFalse(self.im.requests)
+
+
+if len(sys.argv) > 3 and sys.argv[3] in ("gateway-test", "control-test", "nostream-test", "activity-test", "approval-activity",
+                                        "wire-test", "stream-crash", "stream-before", "stream-patch"):
+    import gateway_trial
+    asyncio.run(gateway_trial.run())
+    sys.exit(0)
+
+if len(sys.argv) > 3 and sys.argv[3] == "competitor":
+    async def conflict_case():
+        from unittest.mock import patch
+        test = Native()
+        test.im = SimpleNamespace(domain=sys.argv[4])
+        other = test.make_adapter("lab-app")
+        mod = importlib.import_module(other._prepare_client.__module__)
+        try:
+            with patch.object(mod, "FEISHU_DOMAIN", test.im.domain):
+                if await other.connect():
+                    await other.disconnect()
+                    raise AssertionError("second receiver acquired live lock")
+            assert other.fatal_error_code == "feishu_app_lock"
+            print("refused")
+        finally:
+            test.doCleanups()
+
+    asyncio.run(conflict_case())
+    sys.exit(0)
+
+if len(sys.argv) > 3 and sys.argv[3].startswith("crash-"):
+    import crash
+
+    async def crash_case():
+        if sys.argv[3] == "crash-test":
+            await crash.run()
+            return
+        test = Native()
+        test.im = SimpleNamespace(domain=sys.argv[4])
+        try:
+            await crash.child(test.make_adapter("lab-app"), event_for, bound, META,
+                              sys.argv[3].removeprefix("crash-"))
+        finally:
+            test.doCleanups()
+
+    asyncio.run(crash_case())
+    sys.exit(0)
+
+
+cases = {"enhanced": Enhanced, "restart": Restart}.get(sys.argv[2], Native)
+suite = unittest.defaultTestLoader.loadTestsFromTestCase(cases)
+if len(sys.argv) == 4 and sys.argv[3].startswith("test_"):
+    suite = unittest.TestSuite([cases(sys.argv[3])])
+checks = [test.id().split(".")[-1] for test in suite]
+result = unittest.TextTestRunner(verbosity=2).run(suite)
+key_digest = hashlib.sha256(build_session_key(event_for().source).encode()).hexdigest()
+passed = result.wasSuccessful() and not result.skipped
+print(json.dumps({"mode": sys.argv[2], "provider": provider, "tests": result.testsRun,
+                  "tools": 5, "hooks": hooks, "v5_hooks": v5_hooks, "session_digest": key_digest,
+                  "python": sys.version.split()[0], "lark_oapi": version("lark-oapi"), "ok": passed,
+                  "checks": checks, "stock_close_retried": Native.stock_close_retried}))
+sys.exit(0 if passed else 1)

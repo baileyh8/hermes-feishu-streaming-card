@@ -75,6 +75,43 @@ jobs:
       - name: Type-check CI source preparation
         run: python -m mypy tools/ci_prepare_upstream.py
 
+  native-plugin:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      HFC_FEISHU_COMMIT: 476032dffe67297f35f9fed6e2e9ab001b71d1fd
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.checkout_ref || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Test native plugin without site packages
+        shell: bash
+        run: (cd plugins/hfc6 && python -B -S -m unittest discover -s tests)
+      - name: Fetch pinned official Feishu 2.1.5 sources
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/official"
+          git -C "$RUNNER_TEMP/official" init -q
+          git -C "$RUNNER_TEMP/official" fetch --no-tags --depth=1 \
+            https://github.com/NousResearch/hermes-official-plugins.git "$HFC_FEISHU_COMMIT"
+          git -C "$RUNNER_TEMP/official" checkout --detach FETCH_HEAD
+          test "$(git -C "$RUNNER_TEMP/official" rev-parse HEAD)" = "$HFC_FEISHU_COMMIT"
+      - name: Build and validate native plugin from the tested checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          RELEASE_TAG="$(python -B -S -c 'import tomllib; print("v" + tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')"
+          python -B -S plugins/hfc6/package.py build --tag "$RELEASE_TAG" \
+            --feishu "$RUNNER_TEMP/official/feishu" --output "$RUNNER_TEMP/hfc6-dist"
+          python -B -S plugins/hfc6/package.py validate --tag "$RELEASE_TAG" \
+            --feishu "$RUNNER_TEMP/official/feishu" --output "$RUNNER_TEMP/hfc6-dist"
+
   release-archive-safety:
     name: release-archive-safety (${{ matrix.os }})
     timeout-minutes: 25
@@ -852,7 +889,7 @@ jobs:
           -q
 
   pytest:
-    needs: [plan, pytest-shards, upstream-hermes-compat, quality, feishu-sdk-compat-python314]
+    needs: [plan, pytest-shards, upstream-hermes-compat, quality, feishu-sdk-compat-python314, native-plugin]
     if: always() && needs.plan.result == 'success'
     runs-on: ubuntu-latest
     strategy:
@@ -867,6 +904,10 @@ jobs:
         with:
           python-version: "3.12"
       - run: python -m pip install pytest
+      - name: Require native plugin checks
+        env:
+          NATIVE_PLUGIN_RESULT: ${{ needs.native-plugin.result }}
+        run: test "$NATIVE_PLUGIN_RESULT" = success
       - name: Download executed regression evidence
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:

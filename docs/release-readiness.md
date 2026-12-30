@@ -2,7 +2,11 @@
 
 ## 当前候选
 
-本分支目标版本为 `5.0.42`。 [#570](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/570) · [#573](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/573) · [#580](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/580) · [#584](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/584) · [#585](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/585) · [Release notes](release-notes-v5.0.42.md)
+本分支目标版本为 `6.0.0`。[原生插件](hfc6.md)采用 Hermes 1.0.4 的平台插件接口，基于官方飞书插件 2.1.5。三个系统安装包继续提供 [sidecar 兼容模式](../README-install.md)。两种安装方式的适用范围和实测记录见[发行说明](release-notes-v6.0.0.md)。
+
+## v5.0.42
+
+[#570](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/570) · [#573](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/573) · [#580](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/580) · [#584](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/584) · [#585](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/585) · [Release notes](release-notes-v5.0.42.md)
 
 ## v5.0.32
 
