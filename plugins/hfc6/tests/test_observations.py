@@ -72,6 +72,16 @@ class ObservationTests(unittest.TestCase):
         info = self.turn.snapshot(self.owner, final=final)
         return self.view.render(text, seconds=4, phase="final" if final else "stream", info=info)
 
+    def test_optional_observers_follow_the_available_events(self):
+        select = self.obs.available_hooks
+        self.assertEqual(select(None, True), self.obs.HOOKS)
+        self.assertEqual(select({"on_stream_delta", "post_api_request"}, True), ())
+        partial = {"pre_llm_call", "on_tool_start", "post_api_request", "on_stream_delta"}
+        self.assertEqual(select(partial, False), ("pre_llm_call", "post_api_request"))
+        self.assertEqual(select(partial, True), ("pre_llm_call", "post_api_request", "on_stream_delta"))
+        self.assertEqual(select({"pre_llm_call", "on_stream_delta"}, True), ("pre_llm_call",))
+        self.assertIsNone(self.obs.register(object(), {}))
+
     def test_registration_manifest(self):
         for name in ("pre_llm_call", "post_api_request", "on_tool_start", "post_tool_call", "on_stream_delta"):
             self.assertIn(name, self.manifest)

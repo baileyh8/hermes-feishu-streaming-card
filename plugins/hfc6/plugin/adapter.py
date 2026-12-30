@@ -15,6 +15,7 @@ from hermes_constants import get_process_hermes_home
 from gateway.session_context import bound_session_env
 
 from .appearance import approval_view, receipt_card, render
+from .capabilities import verified_audience
 from .delivery import Book, Owner, Receipt, digest
 from .facts import Facts
 from .observations import CURRENT, borrow
@@ -139,6 +140,13 @@ class HfcAdapter(FeishuAdapter):
         # Hermes may create an interim-only consumer even with answer
         # streaming disabled. It seals a typing bubble with a check mark.
         # Decline that transport up front. Never infer intent from the text.
+        try:
+            return self._can_stream(event)
+        except (ImportError, AttributeError, TypeError):
+            # A host without the streaming policy API still owns final delivery.
+            return False
+
+    def _can_stream(self, event):
         from gateway.display_config import resolve_display_setting
         from gateway.run import _load_gateway_config
         from gateway.run_config_loaders import streaming_config_for_source
@@ -560,11 +568,17 @@ class HfcAdapter(FeishuAdapter):
             extra = {**(kwargs.get("extra_state") or {}), "hfc_actions": actions, "hfc_reply_lock": Lock()}
             prompt = self._prompt.get()
             if (prompt is not None and prompt.chat_id == chat_id and prompt.session_key == kwargs.get("session_key")
-                    and prompt.request_id == extra.get("request_id") and len(prompt.command) <= self._EA_CMD_BUDGET):
-                projection = approval_view(prompt, card, kwargs.get("state_id"),
-                                           deadline=self._ea_deadline_line(), warning=self._EA_SMART_DENY_LINE)
-                if projection is not None:
-                    card, extra["hfc_review"] = projection
+                    and prompt.request_id == extra.get("request_id")
+                    and len(prompt.command) <= self._EA_CMD_BUDGET):
+                from gateway import approval_actor
+                from gateway.platforms import base
+                audience = verified_audience(prompt, self, getattr(base, "render_exec_approval", None),
+                                             getattr(approval_actor, "request_audience_line", None))
+                if audience is not None:
+                    projection = approval_view(prompt, card, kwargs.get("state_id"), audience=audience,
+                                               deadline=self._ea_deadline_line(), warning=self._EA_SMART_DENY_LINE)
+                    if projection is not None:
+                        card, extra["hfc_review"] = projection
             kwargs["extra_state"] = extra
         return await super()._send_interactive_card(chat_id, card, metadata, failure_message, **kwargs)
 

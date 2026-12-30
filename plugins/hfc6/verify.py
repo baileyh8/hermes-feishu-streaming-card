@@ -19,7 +19,6 @@ import zipfile
 from build import DISPLAY_PIN, HERE, PIN, ROOT, UPSTREAM, VERSION, build, upstream_files
 from build import V5 as DISPLAY_SOURCE
 
-HERMES = "3158e0779add50282a6fa69e16e4eb2a26a9a623"
 STOCK, HFC, V5 = "feishu", "hfc-feishu", "hermes-feishu-card"
 
 
@@ -35,13 +34,35 @@ def interpreter() -> Path:
     return candidates.pop()  # Do not resolve the venv symlink.
 
 
-def snapshot(source: Path, dest: Path) -> None:
-    # No working tree files or local patches. Do not fetch anything.
-    with tempfile.TemporaryFile(dir=dest.parent) as archive:
-        subprocess.run(["git", "--no-replace-objects", "-C", str(source), "archive",
-                        "--format=tar", HERMES, "--", ".", ":(exclude)apps",
-                        ":(exclude)tests", ":(exclude)contributors"], check=True, stdout=archive,
-                       env={**os.environ, "GIT_NO_LAZY_FETCH": "1"})
+def resolve_commit(source: Path, requested: str | None) -> str:
+    """Pin the selected checkout once for an offline, reproducible run."""
+    if requested is not None and not re.fullmatch(r"[0-9a-f]{40}", requested):
+        raise ValueError("--hermes-commit requires a full Git commit id")
+    rev = (requested or "HEAD") + "^{commit}"
+    commit = subprocess.run(
+        ["git", "--no-replace-objects", "-C", str(source), "rev-parse", "--verify", rev],
+        check=True, capture_output=True, text=True, env={**os.environ, "GIT_NO_LAZY_FETCH": "1"},
+    ).stdout.strip()
+    if not re.fullmatch(r"[0-9a-f]{40}", commit) or (requested and requested != commit):
+        raise ValueError("Unexpected Hermes Git revision")
+    return commit
+
+
+def snapshot(source: Path, dest: Path, commit: str) -> None:
+    # Filter the root tree before archive: git may otherwise prefetch even
+    # excluded blobs in sparse clones. Write the derived tree only in the lab.
+    cmd = ["git", "--no-replace-objects", "-C", str(source)]
+    env = {**os.environ, "GIT_NO_LAZY_FETCH": "1"}
+    objects = subprocess.check_output(
+        [*cmd, "rev-parse", "--path-format=absolute", "--git-path", "objects"], env=env, text=True,
+    ).rstrip("\n")
+    entries = subprocess.check_output([*cmd, "ls-tree", "-z", commit], env=env).split(b"\0")
+    keep = b"".join(row + b"\0" for row in entries if row and
+                    row.partition(b"\t")[2] not in {b"apps", b"tests", b"contributors"})
+    with tempfile.TemporaryDirectory(dir=dest.parent) as store, tempfile.TemporaryFile(dir=dest.parent) as archive:
+        env.update(GIT_OBJECT_DIRECTORY=store, GIT_ALTERNATE_OBJECT_DIRECTORIES=json.dumps(objects, ensure_ascii=False))
+        tree = subprocess.check_output([*cmd, "mktree", "-z"], env=env, input=keep).decode("ascii").strip()
+        subprocess.run([*cmd, "archive", "--format=tar", tree], check=True, stdout=archive, env=env)
         archive.seek(0)
         with tarfile.open(fileobj=archive) as tar:
             tar.extractall(dest, filter="data")
@@ -143,7 +164,8 @@ def run_lab(args: argparse.Namespace, root: Path) -> dict[str, object]:
     if (not count or not unit_names or len(unit_names) != int(count[1])
             or "OK" not in units.stderr or "skipped" in units.stderr):
         raise SystemExit("没有完整执行本地单元测试。")
-    snapshot(args.hermes, core)
+    commit = resolve_commit(args.hermes, args.hermes_commit)
+    snapshot(args.hermes, core, commit)
     before = tree_digest(core)
     original = upstream_files(args.feishu)
     for name, data in original.items():
@@ -233,7 +255,7 @@ def run_lab(args: argparse.Namespace, root: Path) -> dict[str, object]:
     if args.bundle_out:
         with args.bundle_out.open("xb") as target:
             target.write(artifact)
-    return {"result": "pass", "version": VERSION, "hermes_commit": HERMES,
+    return {"result": "pass", "version": VERSION, "hermes_commit": commit,
             "layout": layout,
             "hermes_snapshot_sha256": before, "snapshot_unchanged": True,
             "feishu_catalog_revision": UPSTREAM, "feishu_runtime_sha256": PIN,
@@ -251,6 +273,7 @@ def run_lab(args: argparse.Namespace, root: Path) -> dict[str, object]:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--hermes", type=Path, default=Path.home() / ".hermes/hermes-agent")
+    parser.add_argument("--hermes-commit", help="full commit id to test (default: selected checkout HEAD)")
     parser.add_argument("--feishu", type=Path, default=Path.home() / ".hermes/plugins/feishu")
     parser.add_argument("--python", type=Path, help="Hermes venv interpreter")
     parser.add_argument("--bundle-out", type=Path, help="write verified zip to a new file")

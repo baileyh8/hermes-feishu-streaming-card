@@ -170,10 +170,13 @@ def _buttons(obj: Any):
 
 
 def approval_view(prompt: Any, stock: dict, ident: int, *,
-                  deadline: str = "", warning: str = "") -> tuple[dict, Review] | None:
+                  deadline: str = "", warning: str = "", audience: str = "") -> tuple[dict, Review] | None:
     """Style only known, complete prompts. The official button values are authoritative."""
     if (prompt is None or not isinstance(prompt.request_id, str) or not prompt.request_id.strip()
             or type(ident) is not int):
+        return None
+    kind = getattr(prompt, "kind", "command")
+    if kind not in ("command", "file_write") or not isinstance(audience, str):
         return None
     command = prompt.command
     if not isinstance(command, str) or not command.strip():
@@ -200,7 +203,11 @@ def approval_view(prompt: Any, stock: dict, ident: int, *,
     reason = prompt.description or "需要确认执行权限"
     if not isinstance(reason, str) or len(command) + len(reason) > 12_000:
         return None
-    scope = "**操作说明**\n" + _literal(_reason(command, reason)) + "\n\n**完整命令**\n" + _literal(command)
+    label = "文件写入预览" if kind == "file_write" else "完整命令"
+    scope = "**操作说明**\n" + _literal(_reason(command, reason))
+    if audience:
+        scope += "\n\n" + _literal(audience)
+    scope += f"\n\n**{label}**\n" + _literal(command)
     if prompt.smart_denied:
         scope += "\n\n" + warning.strip()
     if len(json.dumps(scope, ensure_ascii=False).encode()) > 12_000:

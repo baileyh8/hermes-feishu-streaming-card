@@ -25,6 +25,8 @@ def register(ctx):
         raise RuntimeError("HFC6: feishu already has a provider")
 
     from .adapter import HfcAdapter
+    from .capabilities import check_host
+    from .upstream.adapter import FeishuAdapter
     from .observations import register as observe
 
     # Bind appearance to the registered profile, never a process-global flag.
@@ -34,6 +36,7 @@ def register(ctx):
     fields = platform_kwargs()
     fields["adapter_factory"] = factory
     # Preserve the upstream standalone sender for cron and all native tools.
+    check_host(ctx, fields, FeishuAdapter)
     ctx.register_platform(**fields)
     entry = platform_registry.get("feishu")
     if entry is None or entry.adapter_factory is not factory:

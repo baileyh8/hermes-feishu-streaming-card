@@ -326,12 +326,26 @@ async def permission(peer, choice):
     other = next(b for b in buttons if b != valid)
     prompt = json.loads(peer.messages[valid[0]].content)
     assert prompt["header"]["title"]["content"] == "Hermes Agent · 等待审批"
-    # Match the visible command. V5 escapes Markdown, including underscores
-    # and dots, so searching the serialized JSON would miss the filename.
-    scope = next(e["content"] for e in prompt["elements"] if "**完整命令**" in e.get("content", ""))
-    command = scope.split("**完整命令**\n", 1)[1].split("\n\n", 1)[0]
-    visible = html.unescape(re.sub(r"\\([\\`*_{}\[\]()#+.!|>\-])", r"\1", command))
-    assert visible == f"<write to {path.absolute()}>" or visible == f"<write to {path}>", visible
+    # The host can supply a guarded write preview instead of the older target label.
+    # Require the exact visible target, data and audience when that API is present.
+    from gateway import approval_actor
+    from gateway.platforms import base
+    preview = hasattr(base.ExecApprovalPrompt, "kind")
+    label = "**文件写入预览**" if preview else "**完整命令**"
+    scope = next(e["content"] for e in prompt["elements"] if label in e.get("content", ""))
+    def plain(value):
+        return html.unescape(re.sub(r"\\([\\`*_{}\[\]()#+.!|>\-])", r"\1", value))
+    visible = plain(scope.split(label + "\n", 1)[1].split("\n\n", 1)[0])
+    if preview:
+        rows = visible.splitlines()
+        assert rows[0] in {f"write_file {path.absolute()}", f"write_file {path}"}, visible
+        assert rows[-1] == "test-" + choice, visible
+    else:
+        assert visible in {f"<write to {path.absolute()}>", f"<write to {path}>"}, visible
+    if hasattr(approval_actor, "audience_line"):
+        audience = approval_actor.audience_line({"chat_type": "group", "requester_name": "Lab sender",
+                                                "approvers": [], "approvers_only": False})
+        assert audience and audience in plain(scope), plain(scope)
     assert not path.exists()
     wrong = await peer.link.send(card_action(valid, "lab_group", "intruder"))
     assert "card" not in wrong and not path.exists()

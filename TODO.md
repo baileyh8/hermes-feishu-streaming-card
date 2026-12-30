@@ -1,5 +1,13 @@
 # Hermes Feishu Streaming Card — 主线任务清单
 
+## V6.0.1
+
+- [x] 原生插件按接口判断兼容性。Hermes 1.0.4 和 1.1.2 共用一个 ZIP。
+- [x] 文件写入审批保留预览和可审批人范围。无法完整呈现时沿用官方卡片。
+- [x] 隔离验证使用所选 Hermes 仓库的实际提交，可用 `--hermes-commit` 指定提交复测。
+
+[版本说明](docs/release-notes-v6.0.1.md) · [V6.1 迁移计划](docs/plans/2026-12-30-v5-to-v6.md)
+
 ## V6.0.0
 
 [版本说明](docs/release-notes-v6.0.0.md) · [原生插件安装与回退](docs/hfc6.md)
