@@ -1,0 +1,191 @@
+"""Short-lived Feishu write identities. Never claim, settle or replay a Hermes turn."""
+from __future__ import annotations
+
+from contextlib import closing, contextmanager
+from dataclasses import dataclass
+import hashlib
+import json
+import os
+from pathlib import Path
+import sqlite3
+import stat
+import time
+from typing import Callable, Iterator
+from uuid import UUID
+
+from .delivery import Owner, digest
+from .facts import Facts, MAX_FACT_BYTES
+
+TTL = 1800
+LIMIT = 256
+
+
+@dataclass(frozen=True, repr=False)
+class Write:
+    owner: Owner
+    target: str
+    nonce: str
+    payload_hash: bytes
+    seconds: int = 0
+    facts: Facts | None = None
+
+    @property
+    def stamp(self) -> bytes:
+        # Preserve the a2 table and its 32-byte untimed digest. Timed cards
+        # bind a version and the frozen footer value into the same fingerprint.
+        if self.facts is not None:
+            return b"t2" + self.seconds.to_bytes(4, "big") + self.payload_hash + self.facts.dump()
+        if not self.seconds:
+            return self.payload_hash
+        return b"t1" + self.seconds.to_bytes(4, "big") + self.payload_hash
+
+
+def _fingerprint(*parts: str) -> str:
+    return hashlib.sha256(json.dumps(parts, separators=(",", ":")).encode()).hexdigest()
+
+
+@contextmanager
+def _receipts(home: Path, *, readonly: bool = False) -> Iterator[sqlite3.Connection]:
+    """A bounded display cache, separate from Hermes, no answer text or access tokens."""
+    folder = home / "hfc6-display"
+    if not readonly:
+        try:
+            folder.mkdir(mode=0o700)
+        except FileExistsError:
+            pass
+    info = folder.lstat()
+    if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
+        raise OSError("unsafe display cache")
+    file = folder / "receipts.sqlite"
+    mode = os.O_RDONLY if readonly else os.O_CREAT | os.O_RDWR
+    fd = os.open(file, mode | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
+    try:
+        info = os.fstat(fd)
+        if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or
+                info.st_uid != os.getuid() or info.st_mode & 0o077):
+            raise OSError("unsafe receipt database")
+    finally:
+        os.close(fd)
+    if readonly:
+        with closing(sqlite3.connect(file.as_uri() + "?mode=ro", uri=True, timeout=0.25)) as db:
+            yield db
+        return
+    with closing(sqlite3.connect(file, timeout=0.25)) as db, db:
+        db.execute("""CREATE TABLE IF NOT EXISTS receipts (
+            oid TEXT PRIMARY KEY, created REAL NOT NULL, route TEXT NOT NULL, incoming TEXT NOT NULL,
+            anchor TEXT NOT NULL, target TEXT NOT NULL, nonce TEXT NOT NULL, payload BLOB NOT NULL)""")
+        yield db
+
+
+def remember(home: Path, oid: str, profile: str, write: Write) -> bool:
+    """Save before the wire. The cache cannot change the contents of an outstanding write."""
+    if os.name != "posix":
+        return False
+    if (type(write.seconds) is not int or not 0 <= write.seconds < 2**32
+            or not isinstance(write.payload_hash, bytes) or len(write.payload_hash) != 32):
+        return False
+    owner = write.owner
+    now = time.time()
+    try:
+        stamp = write.stamp
+        with _receipts(home) as db:
+            db.execute("DELETE FROM receipts WHERE created <= ?", (now - TTL,))
+            route = _fingerprint(oid, owner.app, profile, owner.chat, owner.thread, owner.session,
+                                 owner.incoming, owner.anchor, write.target, write.nonce, stamp.hex())
+            values = (route, owner.incoming, owner.anchor, write.target, write.nonce, stamp)
+            old = db.execute("SELECT route,incoming,anchor,target,nonce,payload FROM receipts WHERE oid=?",
+                             (oid,)).fetchone()
+            if old is not None:
+                return bool(old == values)
+            if db.execute("SELECT COUNT(*) FROM receipts").fetchone()[0] >= LIMIT:
+                return False
+            db.execute("INSERT INTO receipts VALUES (?,?,?,?,?,?,?,?)", (oid, now, *values))
+            return True
+    except (OSError, sqlite3.Error, ValueError, TypeError):
+        return False
+
+
+def discard_rejected(home: Path, oid: str, nonce: str) -> None:
+    """A permanently refused first card must not be retried as a card at boot."""
+    if os.name == "posix":
+        try:
+            with _receipts(home) as db:
+                db.execute("DELETE FROM receipts WHERE oid=? AND nonce=? AND target=''", (oid, nonce))
+        except (OSError, sqlite3.Error):
+            pass
+
+
+def lookup(home: Path, app: str, profile: str, chat: str, thread: str,
+           content: str, payload: str | Callable[[int], str | None], *, compute: Callable[[str, str, str], str],
+           started: Callable[[int], int | None], matches: Callable[[int, int], bool],
+           project_facts: Callable[[int, Facts], str | None] | None = None) -> Write | None:
+    """Only reconcile a unique, native re-claim already owned by this process.
+
+    Hermes 1.0.4 supplies neither the obligation id nor the reply anchor to
+    adapter.send on recovery. Its SQLite ledger is inspected read-only. Never
+    scan for work. A marker or matching text alone proves nothing.
+    """
+    if os.name != "posix":
+        return None
+    try:
+        pid = os.getpid()
+        start = started(pid)
+        ledger = home / "state.db"
+        if start is None or not stat.S_ISREG(ledger.lstat().st_mode):
+            return None
+        with closing(sqlite3.connect(ledger.as_uri() + "?mode=ro", uri=True, timeout=0.25)) as db:
+            rows = db.execute("""
+                SELECT obligation_id, session_key, owner_started_at, created_at
+                FROM delivery_obligations
+                WHERE platform='feishu' AND adapter_profile=? AND state='attempting'
+                  AND attempts>0 AND owner_pid=? AND chat_id=? AND IFNULL(thread_id,'')=?
+                  AND content=? LIMIT 2""", (profile, pid, chat, thread, content)).fetchall()
+        if len(rows) != 1:
+            return None
+        oid, session, recorded, created = rows[0]
+        if recorded is None or not matches(recorded, start):
+            return None
+        with _receipts(home, readonly=True) as cache:
+            row = cache.execute("SELECT created,route,incoming,anchor,target,nonce,payload FROM receipts "
+                                "WHERE oid=?", (oid,)).fetchone()
+        if not row:
+            return None
+        when, route, incoming, anchor, target, nonce, stamp = row
+        now = time.time()
+        if not isinstance(stamp, bytes):
+            return None
+        facts = None
+        if len(stamp) == 32:
+            seconds, key = 0, stamp
+        elif len(stamp) == 38 and stamp.startswith(b"t1"):
+            seconds, key = int.from_bytes(stamp[2:6], "big"), stamp[6:]
+            if not seconds:
+                return None
+        elif stamp.startswith(b"t2") and 38 < len(stamp) <= 38 + MAX_FACT_BYTES and project_facts:
+            seconds, key = int.from_bytes(stamp[2:6], "big"), stamp[6:38]
+            facts = Facts.load(stamp[38:])
+            if facts is None:
+                return None
+        else:
+            return None
+        # A retry may re-register the same native obligation, replacing its
+        # created_at. The age of the FIRST Feishu write is never refreshed.
+        if (not now - TTL < when <= now or not now - TTL < created <= now
+                or route != _fingerprint(oid, app, profile, chat, thread, session,
+                                         incoming, anchor, target, nonce, stamp.hex())
+                or compute(session, incoming, content) != oid
+                or not incoming.startswith("om_") or not anchor.startswith("om_")
+                or (target and not target.startswith("om_")) or str(UUID(nonce)) != nonce):
+            return None
+        # The sender was checked on the original request. Do not restore a user
+        # identity, an interactive handle or a live slot from a receipt.
+        if facts is not None and project_facts:
+            body = project_facts(seconds, facts)
+        else:
+            body = payload(seconds) if callable(payload) else payload
+        if not body or key != digest(body):
+            return None
+        return Write(Owner(app, profile, chat, thread, "", session, incoming, anchor),
+                     target, nonce, key, seconds, facts)
+    except (OSError, sqlite3.Error, ValueError, TypeError, AttributeError, ImportError):
+        return None

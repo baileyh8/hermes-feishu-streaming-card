@@ -2,7 +2,11 @@
 
 ## Current candidate
 
-This branch targets `5.0.42`。 [#570](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/570) · [#573](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/573) · [#580](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/580) · [#584](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/584) · [#585](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/585) · [Release notes](release-notes-v5.0.42.en.md)
+This branch targets `6.0.0`. The [native plugin](hfc6.en.md) uses the Hermes 1.0.4 platform plugin interface and builds on the official Feishu plugin 2.1.5. The three platform installers retain [sidecar compatibility mode](../README-install.md). See the [release notes](release-notes-v6.0.0.md#english-summary) for the scope and validation of each installation path.
+
+## v5.0.42
+
+[#570](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/570) · [#573](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/573) · [#580](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/580) · [#584](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/584) · [#585](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/585) · [Release notes](release-notes-v5.0.42.en.md)
 
 ## v5.0.32
 

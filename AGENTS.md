@@ -120,21 +120,24 @@ Global -> profile -> bot precedence and explicit user values must remain clear.
 
 Preserve existing defaults unless an explicitly approved migration says otherwise.
 Progress is observed state, not invented percent/ETA. UI actions need a valid
-current owner and authorization path. Desktop, Android and iOS visual acceptance
-are separate evidence. See [feature rules](docs/wiki/feature-rules.md).
+current owner and authorization path. For visual and interaction acceptance,
+test the affected flows in one real Feishu/Lark desktop client on macOS,
+Windows or Linux. Any one of these platforms is sufficient. Android and iOS
+testing is optional and never blocks release. Report only the clients actually
+tested. See [feature rules](docs/wiki/feature-rules.md).
 Quota, usage and cost must be attributed to the actual turn/model/provider;
 an available account does not justify displaying its allowance on unrelated turns.
-Visual quality is a core deliverable: compare the same content across states and
-clients, preserve readable hierarchy and stable streaming layout, and validate
-supported card components. Present visual options for Bailey's direction approval
+Visual quality is a core deliverable. Compare the same content across states on
+the selected desktop client. Preserve readable hierarchy and stable streaming
+layout and validate supported card components. Present visual options for Bailey's direction approval
 before a card redesign; a rules/specification task does not authorize UI implementation.
 Treat [card visual guidelines](docs/wiki/card-visual-guidelines.md) as a release gate.
 Review layout logic, hierarchy, typography, color, spacing, visual cleanliness and
 information density together. Repeated turn state/action, poor primary-content
 placement, clipping or input instability block release. A prettier screenshot,
 valid JSON or passing tests cannot substitute for real-client visual and interaction
-evidence; missing required client coverage is unverified until supplied or Bailey
-explicitly narrows the release scope.
+evidence on the selected desktop client. Keep the cross-platform automated
+regression and installation matrix unchanged.
 
 ## Validation: isolate first, then scale to risk
 

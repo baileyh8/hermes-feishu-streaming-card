@@ -1,5 +1,9 @@
 # 真实飞书验收清单
 
+## 当前客户端范围
+
+使用 macOS、Windows、Linux 任一真实飞书桌面客户端验收本次改动的显示与交互，记录实际平台。无需手机端验收。下文的历次版本记录保留当时的验证范围。跨平台自动化、安装包校验和 Hermes 兼容检查照常执行。
+
 ## V5 交互与续答验收范围
 
 V5 的相关真实流程包括拒绝、允许一次、单选、多选、自由文本、自然超时和“查看续答”跳转。每份记录应绑定候选提交、实际安装包与客户端，分别核对原始执行结果、卡片状态、footer 和重复原生消息；不得用截图中的说明文字代替原工具或回调证据。超时后控件失效属于正常边界，不要求点击已经不存在的按钮。导航必须实际落到确认送达的新消息，自动化 URL 校验不能替代真人点击。
@@ -11,7 +15,7 @@ V5 的相关真实流程包括拒绝、允许一次、单选、多选、自由�
 
 ## 当前任务卡片候选
 
-2026-10-03 的 `task` 预设在真实 Gateway、模型、工具和飞书客户端中验收，尚未通过全部发布门槛。详见[真实验收与失败记录](../reviews/2026-10-03-task-cards-acceptance.md)及[视觉发布规范](card-visual-guidelines.md)。桌面、Android、iOS 和不同主题/字号分别记录，不能用自动化、离线预览或旧版截图代替。
+2026-10-03 的 `task` 预设在真实 Gateway、模型、工具和飞书客户端中验收，尚未通过全部发布门槛。详见[真实验收与失败记录](../reviews/2026-10-03-task-cards-acceptance.md)及[视觉发布规范](card-visual-guidelines.md)。在所选桌面端记录实际主题和字号，不能用自动化、离线预览或旧版截图代替。
 
 ## V4.6.4 验收基线
 
@@ -203,7 +207,7 @@ sidecar 最终 metrics：`events_received/events_applied=23/23`，1 次发送成
 - 真实长会话触发 Hermes 原生 `Compacting context`：压缩开始时同一张 primary card 的 Header 显示“正在压缩上下文”，后续 answer/tool 清除阶段并继续更新原卡；完成后仅剩一张终态卡，无灰色原生压缩提示。
 - 以压缩为首个可见事件时，确认 `create_session=true` 只创建一张卡，私聊与 topic reply anchor 不变。
 - 不接受静默 watchdog 或百分比作为验收证据；必须观察真实 callback 和后续事件。
-- 桌面端与移动端分别检查 `body`、`reasoning`、`tool`、`notice`、`footer` 的 scalar 和 `pc`/`mobile` 映射，覆盖长中文、代码块、表格、深色模式与 streaming-to-terminal；不得出现 `hfc_*` 可见文本或跨 bot 字号污染。
+- 自动化检查 `body`、`reasoning`、`tool`、`notice`、`footer` 的 scalar 和 `pc`/`mobile` 映射。在所选桌面端覆盖长中文、代码块、表格、深色模式与 streaming-to-terminal；不得出现 `hfc_*` 可见文本或跨 bot 字号污染。
 - 卡片物理 width/height 不在验收范围，由 Feishu/Lark 客户端控制。
 
 2026-07-18 发布候选验收边界：已通过官方 setup/patcher 将候选 runtime 装入真实 Hermes，`doctor` 确认 `status_callback` capability 与 install state 一致；真实 Feishu 字号演示卡完成 create + update，五类 alias 均进入 Card JSON。手动 `/compress` 不经过 `_status_callback_sync`，因此不作为自动压缩 callback 证据；按发布决定不再执行自动压缩长会话 smoke，也不宣称桌面/移动端视觉验收完成。Issue #136 的 selected-env live/noop 分支由真实子进程集成测试覆盖；报告者的 Linux/systemd 环境仍邀请发布后复验。发布后进一步确认 annotated tag `v4.0.12` 指向 `00a48a7`，四个 assets/checksums 与公共 tagged installer 均通过；这些发布验证不扩大上述真实客户端验收结论。
@@ -466,4 +470,4 @@ V3.8.9 notice suppress smoke: please run terminal command date, then reply exact
 - 顺序完成单选、多选、自由文本输入；核对原始 resolver 返回、回执和最终正文，并检查卡片外是否重复出现同一道原生问题。回执颜色变化不能替代真正恢复执行。
 - 超时任务须确实进入本次候选。等待原截止时间后再点旧按钮，核对明确过期结果和原 handle 未获批执行；不能把窗口恢复后发给正式版本的任务算作候选验收。
 - 第二次点击、输入刷新稳定性、历史展开和续答导航按实际操作记录。只有取得合法续答目标才测试跳转；不存在链接不能伪造目标或记为已验证。
-- Android、桌面与配置体验分别记录。自动回归、API payload 和普通包安装通过不能代替客户端显示通过；私人截图和原始身份仅留在受限验收目录，不提交仓库。
+- 分别记录所选桌面端的操作和配置体验。自动回归、API payload 和普通包安装通过不能代替客户端显示通过；私人截图和原始身份仅留在受限验收目录，不提交仓库。
