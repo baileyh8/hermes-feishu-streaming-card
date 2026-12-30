@@ -25,6 +25,7 @@ from .display.render_options import card_render_options
 from .display.session import CardSession, InteractionOption, InteractionState
 from .display.text import normalize_stream_text
 from .facts import Facts
+from .display.config_rules import merge_card_config
 from .single_line import apply as apply_single_line
 
 # Match the existing task profile. No access to a live sidecar's private config.
@@ -56,7 +57,7 @@ def _project_facts(session: CardSession, info: Facts, *, live: bool, now: float)
     for number, tool in enumerate(info.tools, 1):
         key = str(number)
         data = {"tool_id": key, "call_id": key, "name": tool.name, "status": tool.status,
-                "duration_ms": tool.duration_ms}
+                "duration_ms": tool.duration_ms, "detail": tool.detail}
         session.apply(SidecarEvent("1.0", "tool.updated", "", "", "", "feishu",
                                    number, tool.started or now, data))
     if live:
@@ -71,6 +72,10 @@ def _project_facts(session: CardSession, info: Facts, *, live: bool, now: float)
     session.provider = info.provider
     if info.input_tokens is not None and info.output_tokens is not None:
         session.tokens = {"input_tokens": info.input_tokens, "output_tokens": info.output_tokens}
+        if info.rate:
+            session.tokens.update(output_tps=info.rate, rate_basis=info.basis)
+    if info.quota:
+        session.subscription_usage = info.quota
     if info.used is not None:
         session.context["used_tokens"] = info.used
         if info.limit:
@@ -80,10 +85,15 @@ def _project_facts(session: CardSession, info: Facts, *, live: bool, now: float)
 def render(text: str, *, phase: Literal["stream", "final", "preface"] = "final",
            seconds: int = 0, original_summary: bool = False, info: Facts | None = None,
            single_line: bool = False, mist: bool = False, _replay_a7: bool = False,
-           _replay_a8: bool = False) -> str | None:
+           _replay_a8: bool = False, style: dict | None = None) -> str | None:
     live = phase == "stream"
+    style = style or {}
+    split = phase == "final" and style.get("over_limit") == "segmented"
+    layout = style.get("layout")
+    if layout:
+        single_line, mist = layout == "single_line", layout == "mist"
     activity = bool(live and info and (info.tools or info.thinking.strip()))
-    if (not text.strip() and not activity) or len(text) > SAFE_CARD_JSON_BYTES:
+    if (not text.strip() and not activity) or len(text) > SAFE_CARD_JSON_BYTES * (5 if split else 1):
         return None
     now = time.time()
     session = CardSession("", "", "", created_at=now - seconds, updated_at=now, duration=seconds)
@@ -93,10 +103,15 @@ def render(text: str, *, phase: Literal["stream", "final", "preface"] = "final",
     # promote thinking into a missing answer, including on replay.
     session.answer_text = text
     session.status = ("streaming" if text else "thinking") if live else "completed"
-    options = dict(OPTIONS, tool_activity="summary") if live and info and info.live_summary else OPTIONS
-    result = render_card_result(session, title=TITLE, footer_fields=FOOTER,
+    base = expand_reading_preset({"reading_preset": "task", "timeline_expanded": False})
+    options = card_render_options(merge_card_config(base, style)) if style else OPTIONS
+    if live and info and info.live_summary:
+        options = dict(options, tool_activity="summary")
+    fields = style.get("footer_fields", FOOTER)
+    result = render_card_result(session, title=TITLE, footer_fields=fields,
                                 mentions_enabled=False, **options)
-    if result.disposition != "card" or not result.primary_text and not activity:
+    if (result.disposition != "card" and not (split and result.disposition == "segmented")
+            or not result.primary_text and not activity or result.table_overflow and options["table_overflow_mode"] == "truncate"):
         return None
     card = result.card
     if phase != "stream" and not original_summary and "**" in text:
@@ -107,10 +122,18 @@ def render(text: str, *, phase: Literal["stream", "final", "preface"] = "final",
         card["header"] = {"template": "blue", "title": {"tag": "plain_text",
                                                         "content": TITLE + " · 状态更新"}}
     if single_line or mist:
-        apply_single_line(card, seconds=seconds, info=info, final=phase == "final",
+        apply_single_line(card, seconds=seconds if "duration" in fields else 0, info=info, fields=fields, final=phase == "final",
                           mist=mist, replay_a7=_replay_a7, replay_a8=_replay_a8)
+    if info and info.overflow:
+        card["body"]["elements"].insert(-1, {"tag": "markdown", "text_size": "notation",
+                                             "content": "工具调用超过 128 次，仅保留前 128 次的记录。"})
     try:
-        return serialize_card_for_delivery(card)
+        first = serialize_card_for_delivery(card)
+        if result.segments:
+            # A batch stays internal. Only individual, validated objects go to Feishu.
+            return json.dumps([first, *(serialize_card_for_delivery(c) for c in result.segments)],
+                              ensure_ascii=False, separators=(",", ":"))
+        return first
     except CardLimitExceeded:
         return None
 
@@ -238,3 +261,16 @@ def receipt_card(review: Review, action: str) -> dict | None:
     except CardLimitExceeded:
         return None
     return card
+
+
+def closure(reason: str) -> str:
+    """A terminal notification cannot establish that an answer was delivered."""
+    color, title = {
+        "handoff": ("blue", "长答转由飞书原生消息发送"),
+        "cancelled": ("grey", "已取消"),
+        "failure": ("red", "处理失败"),
+    }.get(reason, ("grey", "预览已结束，未确认最终答复"))
+    return serialize_card_for_delivery({
+        "schema": "2.0", "config": {"update_multi": True, "summary": {"content": title}},
+        "body": {"elements": [{"tag": "markdown", "content": f"<text_tag color='{color}'>{title}</text_tag>"}]},
+    })

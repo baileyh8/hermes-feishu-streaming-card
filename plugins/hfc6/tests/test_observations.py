@@ -279,7 +279,8 @@ class ObservationTests(unittest.TestCase):
         for i in range(self.facts.MAX_STEPS + 1):
             self.tool("ok", call=str(i))
         info = self.turn.snapshot(self.owner, final=True)
-        self.assertEqual(info.tools, ())
+        self.assertTrue(info.overflow)
+        self.assertEqual(len(info.tools), self.facts.MAX_STEPS)
         self.assertIsNone(info.input_tokens)
         self.assertNotIn("核对", self.body("不会截断的结论", final=True))
         self.assertNotIn("↑", self.body("不会截断的结论", final=True))
@@ -294,3 +295,33 @@ class ObservationTests(unittest.TestCase):
         result = self.body(text, final=True)
         self.assertIn("最后一个条目", result)
         self.assertNotIn("**清单", json.loads(result)["config"]["summary"]["content"])
+
+    def test_safe_fields_and_observed_rate(self):
+        self.api(api_duration=2)
+        self.api(api_duration=4)
+        self.tool("error", args={"path": "secret", "limit": 30, "background": True},
+                  error_type="TimeoutError", error_message="secret error")
+        info = self.turn.snapshot(self.owner, final=True)
+        self.assertEqual(info.rate, 32)
+        self.assertEqual(self.facts.Facts.load(info.dump()), info)
+        self.assertNotIn(b"secret", info.dump())
+        raw = self.view.render("ok", info=info, style={"layout": "mist", "footer_fields": ["output_rate"]})
+        self.assertIn("32 tok/s", raw)
+        self.assertIn("超时", raw)
+        self.assertNotIn("secret", raw)
+
+    def test_safe_start_args_survive_a_sparse_tool_finish(self):
+        self.api()
+        self.tool(args={"background": True, "limit": 20, "path": "secret"})
+        self.tool("error", error_type="TimeoutError")
+        facts = self.turn.snapshot(self.owner, final=True)
+        self.assertEqual(facts.tools[0].detail, "后台 · 上限 20 · 超时")
+        self.assertEqual(self.facts.Facts.load(facts.dump()), facts)
+
+    def test_quota_requires_an_exact_subscription_account(self):
+        route = dict(model="gpt-5", provider="openai-codex", account_id="account")
+        usage = dict(route, windows=[dict(label="primary", used_percent=14)])
+        self.api(**route, subscription_usage=usage)
+        self.assertEqual(self.turn.quota, "limit 86%")
+        self.api("another", **route, subscription_usage=dict(usage, account_id="other"))
+        self.assertFalse(self.turn.snapshot(self.owner, final=True).quota)

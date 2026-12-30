@@ -33,6 +33,10 @@ def register(ctx):
     layout = ctx.get_config("card.layout")
     factory = (partial(HfcAdapter, single_line=True, mist=layout == "mist")
                if layout in ("single_line", "mist") else HfcAdapter)
+    options = {k: ctx.get_config(k, {}) for k in ("card", "bindings", "profiles", "bots")}
+    if any(options.values()):
+        factory = partial(HfcAdapter, settings=options, single_line=layout in ("single_line", "mist"),
+                          mist=layout == "mist")
     fields = platform_kwargs()
     fields["adapter_factory"] = factory
     # Preserve the upstream standalone sender for cron and all native tools.
@@ -44,3 +48,5 @@ def register(ctx):
     register_doc_tools(ctx)
     register_drive_tools(ctx)
     observe(ctx, settings)
+    from .management import register as diagnostics
+    diagnostics(ctx, platform_registry, factory, options)

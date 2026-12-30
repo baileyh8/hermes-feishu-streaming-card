@@ -427,7 +427,7 @@ a privileged container, or mount host system-service directories.
 ```
 export FEISHU_APP_ID=cli_xxx
 export FEISHU_APP_SECRET=xxx
-export HFC_VERSION=v6.0.1
+export HFC_VERSION=v6.1.0
 bash install-docker.sh
 ```
 
