@@ -87,7 +87,10 @@ def test_measured_upstream_budget_covers_all_pinned_sources_without_duplicates()
     for baseline in sources:
         assert ("tests/integration/test_upstream_hermes_compat.py::"
                 f"test_pinned_upstream_install_repeat_doctor_restore[{baseline}]") in weights
-    buckets, loads = partition(list(weights), 12, weights)
+    # This manifest test used to get the 50 ms fallback despite taking minutes.
+    peer = "tests/integration/test_v100_pm_admission_proof.py::test_v100_old_manifest_keeps_progress_as_read_only_peer["
+    assert any(node.startswith(peer + "v1.0.1-") and seconds > 0.05 for node, seconds in weights.items())
+    buckets, loads = partition(list(weights), 16, weights)
     selected = [node for bucket in buckets for node in bucket]
     assert sorted(selected) == sorted(weights)
     assert len(selected) == len(set(selected))
@@ -95,7 +98,7 @@ def test_measured_upstream_budget_covers_all_pinned_sources_without_duplicates()
     # The first measured setup used five minutes. Include that preparation in
     # the twenty-minute target; this is a scheduling estimate, not a CI pass.
     assert max(loads) + 300 < 1200
-    assert partition(list(reversed(weights)), 12, weights) == (buckets, loads)
+    assert partition(list(reversed(weights)), 16, weights) == (buckets, loads)
 
 
 @pytest.mark.parametrize("key,value", [("python", "3.10"), ("platform", "win32")])
@@ -145,7 +148,7 @@ def test_full_jobs_keep_all_versions_and_stable_required_contexts():
         assert jobs[name]["if"] == "always() && needs.plan.result == 'success'"
         assert "tools.ci_shard" in str(jobs[name])
         assert "test \"$PRODUCER_RESULT\" = success" in str(jobs[name])
-    assert jobs["upstream-shards"]["strategy"]["matrix"]["slice"] == [0, 1, 2]
+    assert jobs["upstream-shards"]["strategy"]["matrix"]["slice"] == [0, 1, 2, 3]
     assert jobs["macos-shards"]["strategy"]["matrix"]["slice"] == [0, 1, 2, 3, 4]
     assert {"upstream-hermes-compat", "quality", "feishu-sdk-compat-python314"} <= set(jobs["pytest"]["needs"])
     gate = str(jobs["pytest"])
@@ -153,7 +156,7 @@ def test_full_jobs_keep_all_versions_and_stable_required_contexts():
         assert f'test "${variable}" = success' in gate
 
 
-def test_upstream_slice_offsets_cover_twelve_workers_once_and_keep_the_gate():
+def test_upstream_slice_offsets_cover_sixteen_workers_once_and_keep_the_gate():
     jobs = yaml.safe_load((ROOT / ".github/workflows/tests.yml").read_text())["jobs"]
     producer = jobs["upstream-shards"]
     command = next(step["run"] for step in producer["steps"]
@@ -163,12 +166,12 @@ def test_upstream_slice_offsets_cover_twelve_workers_once_and_keep_the_gate():
     ).groups())
     indexes = [index for part in producer["strategy"]["matrix"]["slice"]
                for index in range(part * stride, part * stride + workers)]
-    assert count == 12 and workers == 4
+    assert count == 16 and workers == 4
     assert sorted(indexes) == list(range(count))
     assert producer["timeout-minutes"] == 25
     gate = jobs["upstream-hermes-compat"]
     assert "upstream-shards" in gate["needs"]
-    assert '--count 12 --python-version' in str(gate)
+    assert '--count 16 --python-version' in str(gate)
     assert 'test "$PRODUCER_RESULT" = success' in str(gate)
 
 

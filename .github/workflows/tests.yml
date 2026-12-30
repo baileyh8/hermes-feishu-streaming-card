@@ -176,7 +176,7 @@ jobs:
       fail-fast: false
       matrix:
         python-version: ["3.12", "3.13"]
-        slice: [0, 1, 2]
+        slice: [0, 1, 2, 3]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -289,7 +289,7 @@ jobs:
           HFC_REQUIRE_PM_REBIND: "1"
         run: >-
           python -m tools.ci_run --group upstream-${{ matrix.python-version }} --profile upstream
-          --shards 12 --workers 4 --offset $(( ${{ matrix.slice }} * 4 ))
+          --shards 16 --workers 4 --offset $(( ${{ matrix.slice }} * 4 ))
           --results "$RUNNER_TEMP/results" --scratch "$RUNNER_TEMP/ci-workers" --
           tests/integration/test_official_plugin_config_bytes.py
           tests/unit/test_config_backend_0226.py
@@ -992,7 +992,7 @@ jobs:
         run: |
           if [ "$REGRESSION_MODE" = full ]; then
             test "$PRODUCER_RESULT" = success
-            python -m tools.ci_shard "$RUNNER_TEMP/evidence" --group "upstream-${{ matrix.python-version }}" --count 12 --python-version "${{ matrix.python-version }}" --platform linux
+            python -m tools.ci_shard "$RUNNER_TEMP/evidence" --group "upstream-${{ matrix.python-version }}" --count 16 --python-version "${{ matrix.python-version }}" --platform linux
           else
             printf 'Regression mode: %s; this full-only matrix was not requested.\n' "$REGRESSION_MODE" >> "$GITHUB_STEP_SUMMARY"
           fi
