@@ -10,7 +10,7 @@ import tarfile
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
-VERSION = "6.0.0"
+VERSION = "6.0.1"
 UPSTREAM = "476032dffe67297f35f9fed6e2e9ab001b71d1fd"
 PIN = "d84e49278af349362eed4cb5dd6258347c277c303c836fde1133872693f43c90"
 V5 = "d4cc7adf7dd0c2931bea0c3ba4bc217630fbdb1f"  # v5.0.42

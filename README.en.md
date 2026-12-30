@@ -11,9 +11,9 @@
   <a href="LICENSE"><img alt="License" src="https://img.shields.io/github/license/baileyh8/hermes-feishu-streaming-card?style=for-the-badge&color=64748b"></a>
 </p>
 
-**HFC v6.0.0 can run as a Feishu platform plugin inside [Hermes Agent](https://github.com/NousResearch/hermes-agent).** The new `hfc-feishu` plugin sends and updates cards without patching Hermes or starting an HFC sidecar. Hermes still runs the model and tools and decides whether an action is authorized.
+**HFC v6.0.1 checks Hermes APIs instead of pinning a release.** It can run as a Feishu platform plugin inside [Hermes Agent](https://github.com/NousResearch/hermes-agent). The `hfc-feishu` plugin sends and updates cards without patching Hermes or starting an HFC sidecar. Hermes still runs the model and tools and decides whether an action is authorized.
 
-[Install and roll back](docs/hfc6.en.md) · [Download v6.0.0](https://github.com/baileyh8/hermes-feishu-streaming-card/releases/tag/v6.0.0) · [Release notes](docs/release-notes-v6.0.0.md#english-summary) · [V5 compatibility installer](README-install.md) · [Contributors](#contributors)
+[Install and roll back](docs/hfc6.en.md) · [Download v6.0.1](https://github.com/baileyh8/hermes-feishu-streaming-card/releases/tag/v6.0.1) · [Release notes](docs/release-notes-v6.0.1.md#english-summary) · [V5 compatibility installer](README-install.md) · [Contributors](#contributors)
 
 ## Mist cards
 
@@ -29,7 +29,7 @@ These screenshots show the same reply in Feishu for Mac. `deepseek-v4.1-flash` p
 
 HFC turns Hermes Agent Gateway replies in Feishu/Lark into interactive streaming cards. Ordinary replies stay in one card. V6 moves delivery into an adapter based on the official Feishu plugin.
 
-| When you need to… | What changes in v6.0.0 |
+| When you need to… | What changes in v6.0.1 |
 | --- | --- |
 | Switch providers | Keep the `feishu` platform name, inbound message handling and document tools. The official plugin directory stays intact for rollback. |
 | Follow concurrent replies | Separate replies by conversation, thread, sender and original message. Retries reuse request identifiers or confirmed messages to reduce duplicates. |
@@ -40,8 +40,8 @@ HFC turns Hermes Agent Gateway replies in Feishu/Lark into interactive streaming
 
 | Your setup | Start here |
 | --- | --- |
-| A clean **Hermes 1.0.4** installation | Download [hfc-feishu-v6.0.0.zip](https://github.com/baileyh8/hermes-feishu-streaming-card/releases/download/v6.0.0/hfc-feishu-v6.0.0.zip) and its [SHA-256](https://github.com/baileyh8/hermes-feishu-streaming-card/releases/download/v6.0.0/hfc-feishu-v6.0.0.zip.sha256). Follow the [plugin guide](docs/hfc6.en.md). The ZIP includes the official Feishu 2.1.5 runtime. |
-| Another Hermes version, including **1.1.2** | [Build this branch](plugins/hfc6/README.md) for API-based compatibility. The original v6.0.0 ZIP still requires 1.0.4. |
+| A clean **Hermes 1.0.4 / 1.1.2** installation | Download [hfc-feishu-v6.0.1.zip](https://github.com/baileyh8/hermes-feishu-streaming-card/releases/download/v6.0.1/hfc-feishu-v6.0.1.zip) and its [SHA-256](https://github.com/baileyh8/hermes-feishu-streaming-card/releases/download/v6.0.1/hfc-feishu-v6.0.1.zip.sha256). Follow the [plugin guide](docs/hfc6.en.md). The ZIP includes the official Feishu 2.1.5 runtime. |
+| Upgrading from v6.0.0 | The old ZIP requires Hermes 1.0.4. Back up and disable the previous plugin before replacing it with the API-based build. |
 | Existing V5 install, complex forms or subscription quotas | Keep the [macOS, Linux or Windows compatibility installer](README-install.md). Some V5 features remain exclusive to the sidecar. Updating it will not switch providers. |
 
 **Use one provider per profile.** Disable the `feishu` and `hermes-feishu-card` entries before enabling `hfc-feishu`. If your installation has source patches, keep it intact and try the plugin in a separate clean environment. Other Hermes versions remain unverified for this plugin.
@@ -122,7 +122,7 @@ V5.0.1 supports inherited completion and approval-renderer contracts for the Her
 **Keep your existing bot.** Reuse the actual Hermes directory, configuration, credentials and profile. Example paths are not substitutes for your split-HOME, Docker or multi-instance layout.
 
 1. Record current HFC/Hermes versions and service managers. Back up configuration, `.env` and installer recovery material. After tasks finish, stop Gateway, Desktop and sidecar through their existing managers.
-2. After the tag is published, pin the installer to `v6.0.0` and supply the same configuration and credentials paths. The installer checks the provenance and compatibility of the old installation.
+2. After the tag is published, pin the installer to `v6.0.1` and supply the same configuration and credentials paths. The installer checks the provenance and compatibility of the old installation.
 3. If diagnostics require restoring old hooks first, use the official `restore` command they provide, then reinstall. Stop on unknown source drift; never edit installed `gateway/run.py` or delete manifests/backups to bypass checks.
 4. Opt into the task layout with the two fields above if desired. Keep credentials, routing, native-table settings and other reading preferences from your existing configuration.
 5. Restore the original service managers and restart Gateway/Desktop as directed. Check `status`, `doctor --explain` and `card-config --running`, then send a real message to verify the card and footer.
@@ -133,7 +133,7 @@ macOS / Linux example—replace these paths with those used by your current inst
 export HERMES_DIR="$HOME/.hermes/hermes-agent"
 export HFC_CONFIG="$HOME/.hermes/config.yaml"
 export HFC_ENV_FILE="$HOME/.hermes/.env"
-curl -fsSL https://raw.githubusercontent.com/baileyh8/hermes-feishu-streaming-card/v6.0.0/install.sh | bash -s -- --version v6.0.0 --config "$HFC_CONFIG" --env-file "$HFC_ENV_FILE"
+curl -fsSL https://raw.githubusercontent.com/baileyh8/hermes-feishu-streaming-card/v6.0.1/install.sh | bash -s -- --version v6.0.1 --config "$HFC_CONFIG" --env-file "$HFC_ENV_FILE"
 ```
 
 See the **[V4.x → V5 upgrade guide](docs/upgrade-v4-to-v5.en.md)** for Windows, Docker, split HOME, verification and rollback. Updating HFC is separate from updating Hermes; Feishu `/update` is not the plugin-version upgrade command.
@@ -169,7 +169,7 @@ Start or restart Hermes Gateway as directed by setup, then message the bot and c
 - **Docker:** inside an existing Hermes container, run the repository's installer:
 
 ```bash
-export FEISHU_APP_ID=cli_xxx FEISHU_APP_SECRET=xxx HFC_VERSION=v6.0.0
+export FEISHU_APP_ID=cli_xxx FEISHU_APP_SECRET=xxx HFC_VERSION=v6.0.1
 bash install-docker.sh
 ```
 
@@ -308,6 +308,7 @@ Compatibility mode uses a **sidecar-only** architecture: Hermes executes tasks, 
 
 | Version | Highlights |
 |---|---|
+| [v6.0.1](docs/release-notes-v6.0.1.md#english-summary) | API-based compatibility, guarded file previews and approval audience. |
 | [v6.0.0](docs/release-notes-v6.0.0.md#english-summary) | Native Feishu plugin, Mist cards and optional V5 compatibility packages. |
 | [v5.0.42](docs/release-notes-v5.0.42.en.md) | [#570](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/570) · [#573](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/573) · [#580](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/580) · [#584](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/584) · [#585](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/585) |
 | [v5.0.41](docs/release-notes-v5.0.41.en.md) | [#603](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/603) |
@@ -317,11 +318,12 @@ Compatibility mode uses a **sidecar-only** architecture: Hermes executes tasks, 
 | [v5.0.37](docs/release-notes-v5.0.37.en.md) | [#586](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/586) |
 | [v5.0.36](docs/release-notes-v5.0.36.en.md) | [#582](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/582) |
 | [v5.0.35](docs/release-notes-v5.0.35.en.md) | [#578](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/578) |
-| [v5.0.34](docs/release-notes-v5.0.34.en.md) | [#564](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/564) |
 
 See [release history](docs/release-history.en.md) for earlier versions, and [CHANGELOG](CHANGELOG.md) or [GitHub Releases](https://github.com/baileyh8/hermes-feishu-streaming-card/releases) for the full record.
 
 ## Contributors
+
+v6.0.1 · [baileyh8](https://github.com/baileyh8) implemented host checks and approval previews.
 
 Contributors to v6.0.0 · [baileyh8](https://github.com/baileyh8) (native plugin and cards) and hfc-rsi-baileyh8 bot ([CI #614](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/614)).
 

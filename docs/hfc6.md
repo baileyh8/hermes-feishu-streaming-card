@@ -1,6 +1,6 @@
 # HFC 6.0 原生飞书插件安装与回退
 
-[English](hfc6.en.md) · [项目首页](../README.md) · [版本说明](release-notes-v6.0.0.md) · [V5 兼容模式](user-guide.md)
+[English](hfc6.en.md) · [项目首页](../README.md) · [版本说明](release-notes-v6.0.1.md) · [V5 兼容模式](user-guide.md)
 
 `hfc-feishu` 在 Hermes 内部接收飞书消息，直接发送和更新卡片。平台名仍为 `feishu`，会话、工具执行和审批决定都归 Hermes。安装目录插件无需修改 Hermes 源码，也无需启动 HFC 侧车。
 
@@ -10,10 +10,10 @@
 
 | 包的来源 | 兼容方式 |
 | --- | --- |
-| [v6.0.0 发布页](https://github.com/baileyh8/hermes-feishu-streaming-card/releases/tag/v6.0.0) | 已发布 ZIP 的清单要求 Hermes 1.0.4。下面的下载链接和校验文件属于这个版本 |
+| [v6.0.1 发布页](https://github.com/baileyh8/hermes-feishu-streaming-card/releases/tag/v6.0.1) | 一个 ZIP 适用于接口兼容的 Hermes。v6.0.0 的原始 ZIP 仍限定 1.0.4 |
 | [当前分支构建](../plugins/hfc6/README.md) | 同一份 ZIP 可以在接口兼容的 Hermes 上加载。插件检查实际用到的接口，没有 Hermes 版本白名单。使用构建生成的配套校验文件 |
 
-当前分支用 Hermes 1.0.4 和 1.1.2 做隔离验证。版本号仅用于记录测试范围。关键接口不兼容时插件拒绝注册，按下文回退到官方入口。缺少可选展示事件时省略相关信息。文件写入预览、审批人范围按 Hermes 的原始请求核对，不能完整呈现就保留官方卡片。详见 [V5 功能差距和迁移顺序](plans/2026-12-30-v5-to-v6.md)。
+v6.0.1 用 Hermes 1.0.4 和 1.1.2 做隔离验证。版本号仅用于记录测试范围。关键接口不兼容时插件拒绝注册，按下文回退到官方入口。缺少可选展示事件时省略相关信息。文件写入预览、审批人范围按 Hermes 的原始请求核对，不能完整呈现就保留官方卡片。详见 [V5 功能差距和迁移顺序](plans/2026-12-30-v5-to-v6.md)。
 
 ## 先准备独立测试环境
 
@@ -34,16 +34,16 @@ HERMES_HOME="$HOME/.hermes-hfc6-test" hermes --profile default gateway run
 
 ## 校验并安装
 
-从 [v6.0.0 发布页](https://github.com/baileyh8/hermes-feishu-streaming-card/releases/tag/v6.0.0) 下载 [hfc-feishu-v6.0.0.zip](https://github.com/baileyh8/hermes-feishu-streaming-card/releases/download/v6.0.0/hfc-feishu-v6.0.0.zip) 和 [对应的 SHA-256 文件](https://github.com/baileyh8/hermes-feishu-streaming-card/releases/download/v6.0.0/hfc-feishu-v6.0.0.zip.sha256)，放在同一目录。请保留压缩包，避免浏览器自动解压。下面是 macOS 终端示例，在下载目录执行。
+从 [v6.0.1 发布页](https://github.com/baileyh8/hermes-feishu-streaming-card/releases/tag/v6.0.1) 下载 [hfc-feishu-v6.0.1.zip](https://github.com/baileyh8/hermes-feishu-streaming-card/releases/download/v6.0.1/hfc-feishu-v6.0.1.zip) 和 [对应的 SHA-256 文件](https://github.com/baileyh8/hermes-feishu-streaming-card/releases/download/v6.0.1/hfc-feishu-v6.0.1.zip.sha256)，放在同一目录。请保留压缩包，避免浏览器自动解压。下面是 macOS 终端示例，在下载目录执行。
 
 ```bash
 (
   set -eu
   umask 077
   root="$HOME/.hermes-hfc6-test"
-  backup="$root/before-hfc6-v6.0.0"
+  backup="$root/before-hfc6-v6.0.1"
   target="$root/plugins/hfc-feishu"
-  shasum -a 256 -c hfc-feishu-v6.0.0.zip.sha256
+  shasum -a 256 -c hfc-feishu-v6.0.1.zip.sha256
   test -d "$root"
   test ! -L "$root"
   test -f "$root/config.yaml"
@@ -53,7 +53,7 @@ HERMES_HOME="$HOME/.hermes-hfc6-test" hermes --profile default gateway run
   test ! -L "$target"
   mkdir "$backup"
   cp "$root/config.yaml" "$backup/config.yaml"
-  unzip -q hfc-feishu-v6.0.0.zip -d "$backup"
+  unzip -q hfc-feishu-v6.0.1.zip -d "$backup"
   test -f "$backup/hfc-feishu/plugin.yaml"
   test -f "$backup/hfc-feishu/__init__.py"
   mkdir -p "$root/plugins"
@@ -100,7 +100,7 @@ HERMES_HOME="$HOME/.hermes-hfc6-test" hermes --profile default plugins list --pl
 HERMES_HOME="$HOME/.hermes-hfc6-test" hermes --profile default plugins show hfc-feishu
 ```
 
-应看到 `hfc-feishu` 的版本为 `6.0.0`，状态为 `enabled`，运行位置为 `Hermes process`。已安装的 `feishu` 和 `hermes-feishu-card` 应为 `disabled`。这些命令只核对目录和配置。确认无误后，用上面的 `gateway run` 命令重新启动测试进程，在飞书检查实际结果。
+应看到 `hfc-feishu` 的版本为 `6.0.1`，状态为 `enabled`，运行位置为 `Hermes process`。已安装的 `feishu` 和 `hermes-feishu-card` 应为 `disabled`。这些命令只核对目录和配置。确认无误后，用上面的 `gateway run` 命令重新启动测试进程，在飞书检查实际结果。
 
 | 测试 | 预期结果 |
 | --- | --- |
@@ -125,7 +125,7 @@ HERMES_HOME="$HOME/.hermes-hfc6-test" hermes --profile default plugins show hfc-
   set -eu
   umask 077
   root="$HOME/.hermes-hfc6-test"
-  backup="$root/before-hfc6-v6.0.0"
+  backup="$root/before-hfc6-v6.0.1"
   test ! -L "$root"
   test ! -L "$root/plugins"
   test ! -L "$root/plugins/hfc-feishu"
