@@ -83,3 +83,31 @@ worker 在独立 `.progress` 文件原子记录当前 node、顺序、剩余数�
 本次从首轮 Python 3.13 全部十二片的 JUnit 取数。598 个用例中 329 个缺少记录，为其中成功执行且耗时至少一秒的 68 个用例补入实测值。保留已有权重，跳过和取消的结果不参与校准。提交、用例集和报告摘要见 [ci_durations.json](../../tools/ci_durations.json) 的 `v600_upstream_calibration`。
 
 每个 Python 版本增加一个 runner，仍保持每台四个隔离进程和 25 分钟上限。汇总时核对十六份报告、提交、解释器、平台和完整用例集合，每例只准完成一次。用本轮已完成的 Python 3.12 分片和上次相同用例集合的缺片做耗时回放，最慢分片从约 1,314 秒降至 877 秒。回放不计排队、依赖准备和报告上传，发布以新提交的完整实跑为准。
+
+## 在本机运行 macOS CI
+
+仓库所有者在同仓库的完整回归中可以选择本机 Mac。提交消息最后单独留一段 `HFC-macOS: local`。PR 取源分支最后一次提交的标记，合并时也要在合并提交保留这一行。其他提交、外部 PR 和日常聚焦回归沿用托管流程。Linux、Windows、上游兼容和 CodeQL 的运行方式不变。
+
+GitHub Actions 保留必需的 `pytest-macos` 检查。先从 plan 摘要确认实际检出的 SHA。PR 要取 `refs/pull/<编号>/merge`，合并后改用精确的 main 提交。只在代码经过审阅的干净工作树运行以下命令。本机无需注册为 GitHub runner。
+
+1. 设置 `HFC_PYTHON312` 和 `HFC_PYTHON39`，分别指向装有 test 依赖的 Python 3.12 和装有 pytest 的 Python 3.9。将 `HFC_FIXED_TAG_SOURCE_ROOT` 指向完整、干净的 Hermes v2026.8.3 Git 夹具。
+2. 选择工作树以外的独占空目录。macOS 会继承目录属组，脚本仅对本次新建的子目录设置当前用户的主组。下例从仓库根目录运行。
+
+```bash
+set -eu
+work=$(mktemp -d /private/tmp/hfc-mac.XXXXXXXX)
+sha=$(git rev-parse HEAD)
+bash scripts/test_macos_local.sh "$work/run"
+"$HFC_PYTHON312" -m tools.ci_local_macos check "$work/run/results/receipt.json"
+```
+
+3. 核对 10 片完整并集、4 个解压场景和提交号。保留本机完整记录。只将 `receipt.json` 作为 Git note 推送到对应提交的专用引用。它只含摘要、已散列的用例标识与已通过的解压场景，不上传日志、原始用例名、本地路径和系统用户信息。
+
+```bash
+test "$(git rev-parse HEAD)" = "$sha"
+ref="refs/notes/hfc-macos/$sha"
+git notes --ref="$ref" add -F "$work/run/results/receipt.json" "$sha"
+git push origin "$ref:$ref"
+```
+
+只有具备仓库写权限的维护者可以推送验收记录。GitHub 从本仓库读取对应引用，复核精确提交、平台、Python 版本、完整集合与解压场景。缺片、重复、失败、提交不符或两小时内未收到记录都会阻断。合并提交要重新跑，标签指向同一个已验证提交时复核该提交的记录。若 GitHub 等待超时，本地完成后重跑失败的检查即可。
