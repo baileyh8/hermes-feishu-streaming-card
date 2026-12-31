@@ -1,10 +1,23 @@
-# Install and roll back the native HFC 6.0 plugin for Feishu
+# Install and roll back the native HFC 6.1 plugin for Feishu
 
 [中文](hfc6.md) · [Project home](../README.en.md) · [Release notes](release-notes-v6.1.0.md#english-summary) · [V5 compatibility mode](user-guide.en.md)
 
 `hfc-feishu` runs inside Hermes. It receives Feishu messages and sends and updates cards under the existing `feishu` platform name. Hermes still manages conversations, runs tools and resolves approvals. You can install the directory plugin without patching Hermes or starting an HFC sidecar.
 
-**If you already use V5, keep your current installation.** Use the [compatibility packages](../README-install.md) if you rely on complex forms, subscription quotas or other sidecar features. The native plugin leaves old patches and services in place and does not import sidecar settings. Never unpack it over V5, the official `feishu` directory or an existing `hfc-feishu` installation. If your Hermes source has V5 patches, use a clean Hermes installation for this trial, even if you have disabled the old plugin.
+**Use the v6.1.0 native plugin for new installs and upgrades.** All future features and version updates will ship on V6. V5 is available only for existing sidecar deployments. You can also [copy the agent instructions](../README.en.md#ask-an-agent-to-install-hfc).
+
+## Migrate from V5
+
+1. Identify the profile, bot and sidecar manager. [Preview settings](plans/hfc-6.1.0.md) to review routing and layout. V6 does not import V5 credentials, services or approval records.
+2. Download and verify the ZIP. Wait for tasks, approvals and deliveries to finish. Preserve configuration and recovery records. Stop the target Gateway and sidecar through their original service managers. Check that the sidecar stays stopped.
+3. For managed source patches, use the existing [V5 CLI](user-guide.en.md) and review `doctor --explain`. Follow the recommended `restore` procedure only after verifying the target and recovery records. If recovery is refused, stop. Never edit source by hand, delete records or force an overwrite.
+4. Once patches are gone, install under the selected profile. Keep the official `feishu` directory and access rules. Check cards, tool activity and reply ownership in a test chat.
+
+## Upgrade from V6
+
+Keep existing settings. Verify the new ZIP and wait for tasks, approvals and deliveries to finish. Stop the target Gateway, save the configuration and move the previous `plugins/hfc-feishu` outside the plugin search path. Install the new directory at the original location, verify the settings and start the same service. If the upgrade fails, stop the process, move the new plugin out, restore the previous directory and settings and restart.
+
+The examples below use an isolated test directory. For an existing installation use its profile paths and service manager. Skip `gateway setup` if configured. Keep only one connection per bot.
 
 [6.1 configuration and migration (Chinese)](plans/hfc-6.1.0.md). To try forms, split replies and file receipts, set `forms: true`, `over_limit: segmented` and `attachment_summary: true` under `plugins.entries.hfc-feishu.settings.card`. Start with a test chat.
 
@@ -109,9 +122,9 @@ Look for `hfc-feishu` version `6.1.0`, status `enabled` and `Runs in: Hermes pro
 
 [Feishu on Mac, collapsed](assets/feishu-v6-mist-folded.png) · [Expanded](assets/feishu-v6-mist-expanded.png)
 
-In the compact layouts, `↑` and `↓` show input and output tokens summed across distinct requests in the turn. `ctx` uses the last request's input and the model's context window. For example, `ctx 640/1m <1%` means that the last request used 640 input tokens out of a one-million-token window. The card omits model or usage fields it cannot attribute reliably. Subscription quotas and charges are unavailable.
+In the compact layouts, `↑` and `↓` show input and output tokens summed across distinct requests in the turn. `ctx` uses the last request's input and the model's context window. For example, `ctx 640/1m <1%` means that the last request used 640 input tokens out of a one-million-token window. The card omits model or usage fields it cannot attribute reliably. Codex subscription usage requires a snapshot matching the account, model and provider for this turn. HFC does not estimate charges.
 
-**What we verified.** Pre-release tests on Feishu for Mac covered in-place Mist updates, the collapsible panel and the footer. A separate test process read questions from the Feishu topic and passed them to Hermes. Earlier builds also tested live inbound events, foreground approvals and follow-up replies. Android and iOS are outside the desktop acceptance scope. Concurrent questions from two real users remain unverified. Complex forms, long answers spanning multiple cards and background approvals do not yet cover every V5 scenario. If a card exceeds platform limits, HFC prioritizes the complete answer and uses native delivery when necessary.
+**What we verified.** Feishu for Mac covered live Mist updates and usage, multi-select and custom answers, typed replies, file approvals, table paging and continuation links. Background approvals use the official channel. We did not test two simultaneous human senders, Android or iOS. Oversized answers can fall back to native delivery to preserve the full text.
 
 ## Roll back or remove the plugin
 
