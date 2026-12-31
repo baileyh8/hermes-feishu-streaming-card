@@ -1,6 +1,6 @@
 # Hermes 飞书流式卡片插件
 
-[![HFC V6 飞书原生插件，流式卡片与工具进度](docs/assets/readme-cover-v6.png)](docs/assets/hfc-v6-demo.mp4)
+<img src="docs/assets/readme-cover-v6.webp" width="100%" alt="HFC V6 飞书原生插件，流式卡片与工具进度">
 
 [中文](README.md) | [English](README.en.md)
 <p align="center">
@@ -17,9 +17,9 @@
 
 **新装和升级都推荐 v6.1.0 原生插件。** 后续功能和版本更新只在 V6 发布。V5 仅为已有侧车环境保留[兼容安装包](README-install.md)。
 
-[![32 秒演示预览，工具记录、多选续答、审批结果和表格翻页](docs/assets/hfc-v6-preview.webp)](docs/assets/hfc-v6-demo.mp4)
+**界面演示**
 
-**[▶ 下载 32 秒演示 · 原创配乐](https://raw.githubusercontent.com/baileyh8/hermes-feishu-streaming-card/v6.1.0/docs/assets/hfc-v6-demo.mp4)**　基于 Mac 飞书实测截图制作的动画导览。
+https://github.com/user-attachments/assets/df1969c7-446f-4e98-bf7a-76da41d4153a
 
 ## 交给 Agent 安装
 
@@ -425,6 +425,9 @@ v6.0.0 · [baileyh8](https://github.com/baileyh8) 开发原生插件和卡片，
 <details>
 <summary>展开全部贡献记录</summary>
 
+- v5.0.42 · Cassius0924, wjiemin49-ux
+- v5.0.41 · hfc-rsi-baileyh8 bot, ywarmy · 问题报告 [github-liu](https://github.com/baileyh8/hermes-feishu-streaming-card/issues/600)
+- v5.0.40 · hfc-rsi-baileyh8 bot, baileyh8, Bailey
 - V5.0.33 · jackwude 提交两套动作主题。 [#546](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/546) 感谢 Lite-G 和 ywarmy 在 [#559](https://github.com/baileyh8/hermes-feishu-streaming-card/issues/559) 提供 Linux 和 macOS 原位升级证据。CodeQL 依赖更新来自 Dependabot 的 [#560](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/560)。 感谢 mouyong 提供静默标记截图。 [#536](https://github.com/baileyh8/hermes-feishu-streaming-card/issues/536)
 - V5.0.32 · baileyh8 在 [PR #557](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/557) 提交投递修复与回归测试。感谢 github-liu 在 [#556](https://github.com/baileyh8/hermes-feishu-streaming-card/issues/556) 报告后台任务重复回复并提供诊断线索。
 - V5.0.31：[baileyh8](https://github.com/baileyh8) 提交 Hermes v0.23.4 兼容、重复原生中间回复去重与 macOS CI 夹具校验修复（[PR #554](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/554)）；感谢 [github-liu](https://github.com/github-liu) 在 [#553](https://github.com/baileyh8/hermes-feishu-streaming-card/issues/553) 报告 Hermes v0.23.4 兼容问题，感谢 [Lite-G](https://github.com/Lite-G) 在 [#552](https://github.com/baileyh8/hermes-feishu-streaming-card/issues/552) 提供重复原生中间回复的配置、截图与复现证据。问题证据与代码作者分开记录，原提交与历史署名保留。
@@ -458,6 +461,7 @@ v6.0.0 · [baileyh8](https://github.com/baileyh8) 开发原生插件和卡片，
 - V5.0.11：感谢 [lv86snorlax](https://github.com/lv86snorlax) 在 [#471](https://github.com/baileyh8/hermes-feishu-streaming-card/issues/471) 提供固定源码、故障报告与源码分析；修复代码作者以 Git 提交为准。既有贡献署名保留。
 - V5.0.10：感谢 [leavrcn](https://github.com/leavrcn) 的 #469/#470 报告与分析，以及 [kludgezol](https://github.com/kludgezol) 在 #451 补充多 profile 现场证据。问题证据与代码作者分别记录，此前署名全部保留。
 - V5.0.9：感谢 [coytus](https://github.com/coytus) 的 #451 报告，以及 [leavrcn](https://github.com/leavrcn) 在 #451 提供的原生身份对照、复现与候选验证；感谢 [mingyangtech666](https://github.com/mingyangtech666) 的 #463 与 #458 原实现、[mouyong](https://github.com/mouyong) 的 #462，以及 [ywarmy](https://github.com/ywarmy) 的 #459 补充证据；Dependabot 提供 #464/#465/#466。原提交和历史署名保留，问题证据与代码作者分别记录。
+- v5.0.8 · 感谢 [mingyangtech666](https://github.com/mingyangtech666) 的 PR #458 提供 PM workspace 外部 wheel 方案；[ywarmy](https://github.com/ywarmy) 在 Issue #459 提供 PM 迁移与配置恢复证据。后续安全事务补充与原始贡献分别保留。 感谢 [mouyong](https://github.com/mouyong) 在 Issue #462 提供 PM 启动目录及官方容器安装对照证据；问题证据与代码作者身份分别记录。
 - V5.0.7：感谢 [coder-zhw](https://github.com/coder-zhw)（#456）、[Kevinzz224](https://github.com/Kevinzz224) 和 [ywarmy](https://github.com/ywarmy)（#453），以及 [coytus](https://github.com/coytus)、[Lite-G](https://github.com/Lite-G)、[leavrcn](https://github.com/leavrcn)（#451）提供报告、分析及复测证据；代码作者以 Git 提交为准。
 - V5.0.6：感谢 [leavrcn](https://github.com/leavrcn) 提供 [#454](https://github.com/baileyh8/hermes-feishu-streaming-card/issues/454) 的归档元数据问题报告与复现证据。这是问题证据署名，代码作者以 Git 提交为准；全部历史贡献记录保留。
 - V5.0.5：修复与 CI 维护由 [baileyh8](https://github.com/baileyh8) 完成（[PR #448](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/448)、[PR #449](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/449)、[PR #452](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/452)）。感谢 [coytus](https://github.com/coytus) 提供 [#451](https://github.com/baileyh8/hermes-feishu-streaming-card/issues/451) 现场报告，以及 [Lite-G](https://github.com/Lite-G) 的源码分析；这两项是问题证据和分析署名，与本次代码作者分开记录。
@@ -553,31 +557,9 @@ v6.0.0 · [baileyh8](https://github.com/baileyh8) 开发原生插件和卡片，
 
 [MIT License](LICENSE)。
 
-感谢 [mingyangtech666](https://github.com/mingyangtech666) 的 PR #458 提供 PM workspace 外部 wheel 方案；[ywarmy](https://github.com/ywarmy) 在 Issue #459 提供 PM 迁移与配置恢复证据。后续安全事务补充与原始贡献分别保留。
-
 <details>
 <summary>可选服务与赞助披露</summary>
 
 [ScrapingAnt](https://scrapingant.com/?ref=zwq4ngy) 是可选网页抓取服务，不是本插件的依赖。此链接为 Affiliate link；符合条件的首次付费订阅可能为项目带来佣金。
 
 </details>
-
-感谢 [mouyong](https://github.com/mouyong) 在 Issue #462 提供 PM 启动目录及官方容器安装对照证据；问题证据与代码作者身份分别记录。
-
-本期贡献者 v5.0.40 · hfc-rsi-baileyh8 bot, baileyh8, Bailey
-
-本期贡献者 v5.0.40 · hfc-rsi-baileyh8 bot
-
-本期贡献者 v5.0.40 · hfc-rsi-baileyh8 bot
-
-本期贡献者 v5.0.40 · hfc-rsi-baileyh8 bot
-
-本期贡献者 v5.0.40 · hfc-rsi-baileyh8 bot
-
-本期贡献者 v5.0.40 · hfc-rsi-baileyh8 bot
-
-本期贡献者 v5.0.40 · hfc-rsi-baileyh8 bot
-
-本期贡献者 v5.0.41 · hfc-rsi-baileyh8 bot, ywarmy · 问题报告 [github-liu](https://github.com/baileyh8/hermes-feishu-streaming-card/issues/600)
-
-本期贡献者 v5.0.42 · Cassius0924, wjiemin49-ux
