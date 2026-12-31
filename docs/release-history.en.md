@@ -4,6 +4,7 @@
 
 | Version | Highlights |
 |---|---|
+| [v6.1.0](release-notes-v6.1.0.md#english-summary) | Multi-select follow-ups, continuation links, attachment receipts and chat routing. |
 | [v6.0.1](release-notes-v6.0.1.md) | API checks and guarded file previews. |
 | [v6.0.0](release-notes-v6.0.0.md#english-summary) | [Native Feishu plugin](hfc6.en.md), Mist cards and sidecar compatibility installers. CI test selection fix [#614](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/614) |
 | [v5.0.42](release-notes-v5.0.42.en.md) | [#570](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/570) · [#573](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/573) · [#580](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/580) · [#584](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/584) · [#585](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/585) |

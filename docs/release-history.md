@@ -4,6 +4,7 @@
 
 | 版本 | 重点 |
 |---|---|
+| [v6.1.0](release-notes-v6.1.0.md) | 多选续答、长答导航、附件回执与分群配置。 |
 | [v6.0.1](release-notes-v6.0.1.md) | 按接口判断兼容性，保留审批人范围与文件写入预览。 |
 | [v6.0.0](release-notes-v6.0.0.md) | 新增[飞书原生插件](hfc6.md)和柔雾卡片，保留 sidecar 兼容安装包。修复 CI 回归测试范围选择 [#614](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/614) |
 | [v5.0.42](release-notes-v5.0.42.md) | [#570](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/570) · [#573](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/573) · [#580](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/580) · [#584](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/584) · [#585](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/585) |

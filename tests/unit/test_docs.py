@@ -252,7 +252,7 @@ def test_readme_documents_sidecar_only_and_supported_hermes_version():
     assert "thinking.delta" in guide
     assert "v2026.4.23" in guide
     assert "Git tag `v2026.4.23+`" in guide
-    assert "</p>\n\n**HFC v6.0.1" in readme
+    assert "</p>\n\n**HFC v6.1.0" in readme
 
 
 def test_v6_readmes_distinguish_native_plugin_from_sidecar_and_show_real_cards():
@@ -260,7 +260,7 @@ def test_v6_readmes_distinguish_native_plugin_from_sidecar_and_show_real_cards()
         text = read_doc(doc)
         overview = text.split("## V5 ", 1)[0]
         for required in (
-            "hfc-feishu-v6.0.1.zip", ".zip.sha256", ("docs/hfc6.en.md" if ".en." in doc else "docs/hfc6.md"), "1.0.4", "2.1.5",
+            "hfc-feishu-v6.1.0.zip", ".zip.sha256", ("docs/hfc6.en.md" if ".en." in doc else "docs/hfc6.md"), "1.0.4", "2.1.5",
             "layout: mist", "Android", "iOS", "README-install.md", "ctx 640/1m <1%",
         ):
             assert required in overview
