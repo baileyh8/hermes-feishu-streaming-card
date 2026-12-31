@@ -427,7 +427,8 @@ v6.0.0 · [baileyh8](https://github.com/baileyh8) 开发原生插件和卡片，
 
 - v5.0.42 · Cassius0924, wjiemin49-ux
 - v5.0.41 · hfc-rsi-baileyh8 bot, ywarmy · 问题报告 [github-liu](https://github.com/baileyh8/hermes-feishu-streaming-card/issues/600)
-- v5.0.40 · hfc-rsi-baileyh8 bot, baileyh8, Bailey
+- v5.0.40 · 报告与诊断 [DMarshall0114](https://github.com/baileyh8/hermes-feishu-streaming-card/issues/592#issuecomment-7804435484) ([#592](https://github.com/baileyh8/hermes-feishu-streaming-card/issues/592)) · 代码实现 hfc-rsi-baileyh8[bot] ([#594](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/594))
+- v5.0.34–v5.0.39 · hfc-rsi-baileyh8 bot; v5.0.34 另有 baileyh8、Bailey
 - V5.0.33 · jackwude 提交两套动作主题。 [#546](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/546) 感谢 Lite-G 和 ywarmy 在 [#559](https://github.com/baileyh8/hermes-feishu-streaming-card/issues/559) 提供 Linux 和 macOS 原位升级证据。CodeQL 依赖更新来自 Dependabot 的 [#560](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/560)。 感谢 mouyong 提供静默标记截图。 [#536](https://github.com/baileyh8/hermes-feishu-streaming-card/issues/536)
 - V5.0.32 · baileyh8 在 [PR #557](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/557) 提交投递修复与回归测试。感谢 github-liu 在 [#556](https://github.com/baileyh8/hermes-feishu-streaming-card/issues/556) 报告后台任务重复回复并提供诊断线索。
 - V5.0.31：[baileyh8](https://github.com/baileyh8) 提交 Hermes v0.23.4 兼容、重复原生中间回复去重与 macOS CI 夹具校验修复（[PR #554](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/554)）；感谢 [github-liu](https://github.com/github-liu) 在 [#553](https://github.com/baileyh8/hermes-feishu-streaming-card/issues/553) 报告 Hermes v0.23.4 兼容问题，感谢 [Lite-G](https://github.com/Lite-G) 在 [#552](https://github.com/baileyh8/hermes-feishu-streaming-card/issues/552) 提供重复原生中间回复的配置、截图与复现证据。问题证据与代码作者分开记录，原提交与历史署名保留。

@@ -1,11 +1,11 @@
 # HFC v5.0.40
 
-- 5.0.38/5.0.39:  base-hook-unavailable  on Python 3.14 —  _code_shape  compares raw  co_flags  (CO_METHOD / CO_HAS_DOCSTRING), cards never finalize and a duplica ([#594](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/594))
+- 本次兼容性修复让 Python 3.14 下的钩子检查忽略 CO_METHOD 与 CO_HAS_DOCSTRING 两个代码标志，以降低已观察到的卡片无法完成和重复发送纯文本回复的风险，但尚未确认报告方环境中的问题已解决。 ([#594](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/594))
 - 适配 Hermes v1.0.8 官方源码，支持安装和卡片投递。安装器仍会校验源码，修改过的文件需单独核验。 ([#598](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/598))
 
 本期贡献者
 
-hfc-rsi-baileyh8 bot
+报告与诊断 [DMarshall0114](https://github.com/baileyh8/hermes-feishu-streaming-card/issues/592#issuecomment-7804435484) ([#592](https://github.com/baileyh8/hermes-feishu-streaming-card/issues/592)) · 代码实现 hfc-rsi-baileyh8[bot] ([#594](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/594))
 
 各项修复的复现和验收见对应 PR。正式发行页另列本批次的安装和平台验收范围。
 
