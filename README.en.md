@@ -1,6 +1,6 @@
 # Hermes Feishu Streaming Card Plugin
 
-[![HFC V6 native Feishu plugin with streaming cards and tool progress](docs/assets/readme-cover-v6.png)](docs/assets/hfc-v6-demo.mp4)
+<img src="docs/assets/readme-cover-v6.webp" width="100%" alt="HFC V6 native Feishu plugin with streaming cards and tool progress">
 
 [中文](README.md) | [English](README.en.md)
 <p align="center">
@@ -21,9 +21,11 @@
 
 **Use the native v6.1.0 plugin for new installs and upgrades.** Future releases and features will ship only on V6. [V5 compatibility packages](README-install.md) are for existing sidecar deployments.
 
-[![Preview of tool activity, follow-ups, approvals and table paging](docs/assets/hfc-v6-preview.webp)](docs/assets/hfc-v6-demo.mp4)
+**32-second demo** · Tool activity, multi-select answers, approvals and table paging in Feishu for Mac. Chinese captions and original music.
 
-**[▶ Download the 32-second demo with original music](https://raw.githubusercontent.com/baileyh8/hermes-feishu-streaming-card/v6.1.0/docs/assets/hfc-v6-demo.mp4)**　An animated tour using real Feishu for Mac screenshots, with Chinese captions.
+https://github.com/user-attachments/assets/df1969c7-446f-4e98-bf7a-76da41d4153a
+
+[Download MP4](https://raw.githubusercontent.com/baileyh8/hermes-feishu-streaming-card/v6.1.0/docs/assets/hfc-v6-demo.mp4) · [Animated preview](docs/assets/hfc-v6-preview.webp)
 
 ## Ask an agent to install HFC
 
@@ -432,6 +434,9 @@ The native plugin includes the [NousResearch Feishu 2.1.5](https://github.com/No
 <details>
 <summary>Show all contribution records</summary>
 
+- v5.0.42 · Cassius0924, wjiemin49-ux
+- v5.0.41 · hfc-rsi-baileyh8 bot, ywarmy · Reported by [github-liu](https://github.com/baileyh8/hermes-feishu-streaming-card/issues/600)
+- v5.0.40 · hfc-rsi-baileyh8 bot, baileyh8, Bailey
 - V5.0.33 · jackwude contributed both action themes. [#546](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/546) Lite-G and ywarmy provided the Linux and macOS upgrade evidence in [#559](https://github.com/baileyh8/hermes-feishu-streaming-card/issues/559). Dependabot supplied the CodeQL update in [#560](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/560). Thanks to mouyong for the silence-marker report. [#536](https://github.com/baileyh8/hermes-feishu-streaming-card/issues/536)
 - V5.0.32 · baileyh8 contributed the delivery fix and regression tests in [PR #557](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/557). Thank you to github-liu for reporting the duplicate replies and providing diagnostic evidence in [#556](https://github.com/baileyh8/hermes-feishu-streaming-card/issues/556).
 - V5.0.31: [baileyh8](https://github.com/baileyh8) contributed the Hermes v0.23.4 compatibility support, streamed interim-commentary deduplication fix, and macOS CI fixture-git fix ([PR #554](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/554)); thanks to [github-liu](https://github.com/github-liu) for reporting the Hermes v0.23.4 compatibility issue in [#553](https://github.com/baileyh8/hermes-feishu-streaming-card/issues/553) and to [Lite-G](https://github.com/Lite-G) for the duplicate interim-commentary config, screenshot, and reproduction evidence in [#552](https://github.com/baileyh8/hermes-feishu-streaming-card/issues/552). Issue evidence is distinct from code authorship; original commits and historical credits remain.
@@ -465,6 +470,7 @@ The native plugin includes the [NousResearch Feishu 2.1.5](https://github.com/No
 - V5.0.11: thanks to [lv86snorlax](https://github.com/lv86snorlax) for the pinned-source report and analysis in [#471](https://github.com/baileyh8/hermes-feishu-streaming-card/issues/471). Repair authorship follows the Git commits; previous credits are retained.
 - V5.0.10: thanks to [leavrcn](https://github.com/leavrcn) for #469/#470 and [kludgezol](https://github.com/kludgezol) for the multi-profile follow-up in #451. Reports and analysis are credited separately from code authorship; all earlier credits remain.
 - V5.0.9: thanks to [coytus](https://github.com/coytus) for the #451 report and [leavrcn](https://github.com/leavrcn) for its native-identity comparison, reproduction and candidate evidence; thanks to [mingyangtech666](https://github.com/mingyangtech666) for #463 and the original #458 implementation, [mouyong](https://github.com/mouyong) for #462, and [ywarmy](https://github.com/ywarmy) for #459 follow-up evidence. Dependabot supplied #464/#465/#466. Original commits and earlier credits are retained; issue evidence is separate from code authorship.
+- v5.0.8 · Thanks to [mingyangtech666](https://github.com/mingyangtech666) for the external PM workspace wheel proposal in PR #458, and [ywarmy](https://github.com/ywarmy) for PM migration and configuration recovery evidence in Issue #459. The original contribution and subsequent transaction hardening are retained separately. Thanks to [mouyong](https://github.com/mouyong) for the PM launcher and official-image installation evidence in Issue #462. Report evidence is credited separately from Git code authorship.
 - V5.0.7: thanks to [coder-zhw](https://github.com/coder-zhw) (#456), [Kevinzz224](https://github.com/Kevinzz224) and [ywarmy](https://github.com/ywarmy) (#453), and [coytus](https://github.com/coytus), [Lite-G](https://github.com/Lite-G) and [leavrcn](https://github.com/leavrcn) (#451) for reports, analysis and reproduction evidence; code authorship follows Git commits.
 - V5.0.6: thanks to [leavrcn](https://github.com/leavrcn) for the archive-metadata report and reproduction evidence in [#454](https://github.com/baileyh8/hermes-feishu-streaming-card/issues/454). This is issue-evidence credit; code authorship follows the Git commits. All historical credits remain intact.
 - V5.0.5: repairs and CI maintenance by [baileyh8](https://github.com/baileyh8) ([PR #448](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/448), [PR #449](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/449), [PR #452](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/452)). Thanks to [coytus](https://github.com/coytus) for the [#451](https://github.com/baileyh8/hermes-feishu-streaming-card/issues/451) field report and [Lite-G](https://github.com/Lite-G) for source analysis; these are evidence and analysis credits, separate from this repair's code authorship.
@@ -560,31 +566,9 @@ In compatibility mode the sidecar listens on `127.0.0.1`. Non-loopback deploymen
 
 [MIT License](LICENSE).
 
-Thanks to [mingyangtech666](https://github.com/mingyangtech666) for the external PM workspace wheel proposal in PR #458, and [ywarmy](https://github.com/ywarmy) for PM migration and configuration recovery evidence in Issue #459. The original contribution and subsequent transaction hardening are retained separately.
-
 <details>
 <summary>Optional service and affiliate disclosure</summary>
 
 [ScrapingAnt](https://scrapingant.com/?ref=zwq4ngy) is an optional web scraping service, not a plugin dependency. This is an affiliate link; a qualifying first paid subscription may earn the project a commission.
 
 </details>
-
-Thanks to [mouyong](https://github.com/mouyong) for the PM launcher and official-image installation evidence in Issue #462. Report evidence is credited separately from Git code authorship.
-
-Contributors to v5.0.40 · hfc-rsi-baileyh8 bot, baileyh8, Bailey
-
-Contributors to v5.0.40 · hfc-rsi-baileyh8 bot
-
-Contributors to v5.0.40 · hfc-rsi-baileyh8 bot
-
-Contributors to v5.0.40 · hfc-rsi-baileyh8 bot
-
-Contributors to v5.0.40 · hfc-rsi-baileyh8 bot
-
-Contributors to v5.0.40 · hfc-rsi-baileyh8 bot
-
-Contributors to v5.0.40 · hfc-rsi-baileyh8 bot
-
-Contributors to v5.0.41 · hfc-rsi-baileyh8 bot, ywarmy · Reported by [github-liu](https://github.com/baileyh8/hermes-feishu-streaming-card/issues/600)
-
-Contributors to v5.0.42 · Cassius0924, wjiemin49-ux

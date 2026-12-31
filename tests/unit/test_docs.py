@@ -274,6 +274,22 @@ def test_v6_readmes_distinguish_native_plugin_from_sidecar_and_show_real_cards()
             assert len(data) > 20_000
 
 
+def test_readmes_show_inline_media_and_keep_old_credits_together():
+    cover = "docs/assets/readme-cover-v6.webp"
+    assert (ROOT / cover).read_bytes()[8:12] == b"WEBP"
+    for doc in ("README.md", "README.en.md"):
+        text = read_doc(doc)
+        intro = text.split("\n## ", 1)[0]
+        assert f'<img src="{cover}"' in intro
+        assert re.search(r"^https://github\.com/user-attachments/assets/[a-f0-9-]{36}$", intro, re.M)
+        assert "hfc-v6-demo.mp4" in intro
+        history = text.split("## Contributors" if ".en." in doc else "## 贡献者", 1)[1]
+        folded = history.split("<details>", 1)[1].split("</details>", 1)[0]
+        for version in ("v5.0.40", "v5.0.41", "v5.0.42"):
+            assert history.count(version) == folded.count(version) == 1
+        assert "Issue #462" in folded and "PR #458" in folded
+
+
 def test_readmes_preserve_historical_pr_issue_and_commit_credits():
     readme = read_doc("README.md")
     readme_en = read_doc("README.en.md")
