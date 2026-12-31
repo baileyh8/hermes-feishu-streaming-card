@@ -30,11 +30,11 @@ jobs:
     env:
       CHANNEL: ${{ matrix.channel }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.14'
       - name: Resolve the official release or main to an immutable commit
@@ -76,7 +76,7 @@ jobs:
           jq -e --arg sha "$HERMES_COMMIT" --arg zip "$(sha256sum "$RUNNER_TEMP/checked.zip" | cut -d' ' -f1)" \
             '.result == "pass" and .hermes_commit == $sha and .archive_sha256 == $zip and .extended_run and .snapshot_unchanged and .restored_config and .same_session_key' "$RUNNER_TEMP/report.json"
           jq '{version,hermes_commit,archive_sha256,unit_tests,integration_runs,distinct_integration_checks,extended_run}' "$RUNNER_TEMP/report.json" >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: hfc6-${{ matrix.channel }}-report
           path: ${{ runner.temp }}/report.json
@@ -87,10 +87,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
       - name: Report changes to the upstream Feishu subtree without loading it
@@ -120,7 +120,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: hfc6-*-report
           path: checks

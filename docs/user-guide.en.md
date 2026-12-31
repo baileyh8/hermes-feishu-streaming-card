@@ -605,7 +605,7 @@ High-frequency streaming knobs usually do not need manual tuning:
 
 ## Docker Containers
 
-Run these examples after `v6.1.0` is published. The default `latest` resolves the published stable release. [Release notes](release-notes-v6.0.1.md#english-summary)
+Run these examples after `v6.2.0` is published. The default `latest` resolves the published stable release. [Release notes](release-notes-v6.0.1.md#english-summary)
 
 Use `install-docker.sh` inside an existing Hermes container. It defaults to
 `/opt/hermes` for Hermes and `/opt/data/config.yaml` for sidecar config. The
@@ -619,7 +619,7 @@ Example:
 ```bash
 export FEISHU_APP_ID=cli_xxx
 export FEISHU_APP_SECRET=xxx
-export HFC_VERSION=v6.1.0
+export HFC_VERSION=v6.2.0
 bash install-docker.sh --profile-id child --event-url http://hfc-sidecar:8765/events
 ```
 

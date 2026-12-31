@@ -2,7 +2,7 @@
 
 ## Current candidate
 
-This branch targets `6.2.0`. It is under development. The [6.1.0 release notes](release-notes-v6.1.0.md) cover the previous release only.
+This branch targets `6.2.0`. See [release notes](release-notes-v6.2.0.md#english-summary) for tested hosts and limitations.
 
 [6.2.0 host compatibility and validation scope (Chinese)](plans/hfc-6.2.0.md)
 
