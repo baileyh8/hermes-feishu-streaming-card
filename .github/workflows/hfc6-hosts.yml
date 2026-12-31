@@ -1,0 +1,132 @@
+name: HFC native compatibility
+
+on:
+  schedule:
+    - cron: '23 2 * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['plugins/hfc6/**', '.github/workflows/hfc6-hosts.yml']
+  pull_request:
+    paths: ['plugins/hfc6/**', '.github/workflows/hfc6-hosts.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hfc6-hosts-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: true
+
+jobs:
+  # Discover upstream versions at run time. Only the tested Feishu source is
+  # pinned for reproducibility. Neither host revision is a runtime constraint.
+  hosts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        channel: [stable, main]
+    env:
+      CHANNEL: ${{ matrix.channel }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.14'
+      - name: Resolve the official release or main to an immutable commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          ref=refs/heads/main
+          if [[ "$CHANNEL" == stable ]]; then
+            tag=$(gh api repos/NousResearch/hermes-agent/releases/latest --jq .tag_name)
+            ref="refs/tags/$tag"
+            git check-ref-format "$ref"
+          fi
+          dir="$RUNNER_TEMP/hermes"
+          git init -q "$dir"
+          git -C "$dir" fetch --no-tags --depth=1 https://github.com/NousResearch/hermes-agent.git "$ref"
+          git -C "$dir" checkout -q --detach FETCH_HEAD
+          sha=$(git -C "$dir" rev-parse 'HEAD^{commit}')
+          echo "HERMES_COMMIT=$sha" >> "$GITHUB_ENV"
+          echo "Hermes $CHANNEL · $sha" >> "$GITHUB_STEP_SUMMARY"
+      - name: Prepare the host environment and the reviewed Feishu source
+        run: |
+          set -euo pipefail
+          python -m pip install uv==0.11.7
+          uv sync --directory "$RUNNER_TEMP/hermes" --frozen --no-dev --no-install-project --extra feishu --python "$(command -v python)"
+          official=$(cd plugins/hfc6 && python -BS -c 'from build import UPSTREAM; print(UPSTREAM)')
+          git init -q "$RUNNER_TEMP/official"
+          git -C "$RUNNER_TEMP/official" fetch --no-tags --depth=1 https://github.com/NousResearch/hermes-official-plugins.git "$official"
+          git -C "$RUNNER_TEMP/official" checkout -q --detach FETCH_HEAD
+          test "$(git -C "$RUNNER_TEMP/official" rev-parse HEAD)" = "$official"
+      - name: Verify the packaged plugin on an isolated real Gateway
+        run: |
+          set -euo pipefail
+          python -B plugins/hfc6/verify.py --mist --extended \
+            --hermes "$RUNNER_TEMP/hermes" --hermes-commit "$HERMES_COMMIT" \
+            --python "$RUNNER_TEMP/hermes/.venv/bin/python" \
+            --feishu "$RUNNER_TEMP/official/feishu" --bundle-out "$RUNNER_TEMP/checked.zip" \
+            > "$RUNNER_TEMP/report.json"
+          jq -e --arg sha "$HERMES_COMMIT" --arg zip "$(sha256sum "$RUNNER_TEMP/checked.zip" | cut -d' ' -f1)" \
+            '.result == "pass" and .hermes_commit == $sha and .archive_sha256 == $zip and .extended_run and .snapshot_unchanged and .restored_config and .same_session_key' "$RUNNER_TEMP/report.json"
+          jq '{version,hermes_commit,archive_sha256,unit_tests,integration_runs,distinct_integration_checks,extended_run}' "$RUNNER_TEMP/report.json" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: hfc6-${{ matrix.channel }}-report
+          path: ${{ runner.temp }}/report.json
+          if-no-files-found: error
+          retention-days: 7
+
+  feishu-catalog:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.12'
+      - name: Report changes to the upstream Feishu subtree without loading it
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          pin=$(cd plugins/hfc6 && python -BS -c 'from build import UPSTREAM; print(UPSTREAM)')
+          repo=NousResearch/hermes-official-plugins
+          latest=$(gh api "repos/$repo/commits/main" --jq .sha)
+          subtree() {
+            gh api "repos/$repo/git/trees/$1" --jq '.tree[] | select(.path=="feishu" and .type=="tree") | .sha'
+          }
+          old=$(subtree "$pin")
+          new=$(subtree "$latest")
+          test -n "$old" && test -n "$new" || exit 1
+          echo "[Feishu catalog comparison](https://github.com/$repo/compare/$pin...$latest)" >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$old" != "$new" ]]; then
+            echo "::warning::Feishu changed upstream. Review before updating the bundled source."
+            echo "Feishu changed · $old → $new" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Feishu unchanged · $old" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  same-package:
+    needs: hosts
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: hfc6-*-report
+          path: checks
+      - name: Require identical package bytes on both channels
+        run: |
+          set -euo pipefail
+          jq -es 'length == 2 and (.[0].archive_sha256 | test("^[0-9a-f]{64}$")) and
+            (.[0].archive_sha256 == .[1].archive_sha256)' \
+            checks/hfc6-{stable,main}-report/report.json

@@ -190,3 +190,33 @@ class ReceiptTests(unittest.TestCase):
                 _ = replace(self.write, entity=entity).stamp
         with self.assertRaises(ValueError):
             _ = replace(self.write, target="").stamp
+
+    def test_confirmed_reentry_needs_no_host_db_and_never_refreshes_ttl(self):
+        from plugin.receipts import confirm, live_receipt
+        self.db.unlink()
+        self.assertTrue(self.remember())
+        args = self.home, "profile", self.route, self.oid
+        confirm(*args, "om_done")
+        self.assertEqual(live_receipt(*args), "om_done")
+        for field in self.route.__dataclass_fields__:
+            other = replace(self.route, **{field: "different"})
+            self.assertIsNone(live_receipt(self.home, "profile", other, self.oid))
+        self.assertIsNone(live_receipt(self.home, "profile", self.route, "different"))
+        self.assertIsNone(live_receipt(self.home, "other", self.route, self.oid))
+        self.assertNotIn(b"private-", self.cache.read_bytes())
+        now = time.time()
+        with patch("plugin.receipts.time.time", return_value=now + 10):
+            confirm(*args, "om_changed")
+            self.assertEqual(live_receipt(*args), "om_done")
+        with patch("plugin.receipts.time.time", return_value=now + TTL + 1):
+            self.assertIsNone(live_receipt(*args))
+        self.assertFalse(self.db.exists())
+
+    def test_unverified_cold_replay_is_not_an_ack(self):
+        self.assertTrue(self.remember())
+        self.change(self.db, "UPDATE delivery_obligations SET state='in_flight'")
+        self.assertIsNone(self.get())
+        self.change(self.db, "UPDATE delivery_obligations SET state='attempting'")
+        self.assertIsNotNone(self.get())
+        self.change(self.db, "ALTER TABLE delivery_obligations RENAME COLUMN owner_started_at TO owner_start_time")
+        self.assertIsNone(self.get())

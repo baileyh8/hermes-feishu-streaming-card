@@ -4,10 +4,10 @@ from __future__ import annotations
 import json
 import secrets
 from threading import Lock
-import time
 from types import SimpleNamespace
 from weakref import ref
 
+from . import host
 from .appearance import _literal
 from .display.card_limits import serialize_card_for_delivery
 from .display.render import _legacy_form, _render_multi_select_form
@@ -72,9 +72,9 @@ def build_form(question, choices, ident, key, paused):
 
 
 def project(ident, session, question):
-    from tools.clarify_gateway import get_pending
-    entry = get_pending(ident)
-    if (not entry or entry.session_key != session or entry.question != question or not entry.multi_select
+    api = host.clarify_api()
+    entry = api.get_pending(ident) if api else None
+    if (not entry or not host.live_form(entry) or entry.session_key != session or entry.question != question or not entry.multi_select
             or not entry.choices or len(entry.choices) > 20
             or not all(isinstance(v, str) and v.strip() for v in entry.choices)):
         return None
@@ -88,9 +88,18 @@ def project(ident, session, question):
 
 
 def respond(adapter, event, state, value):
+    try:
+        return _respond(adapter, event, state, value)
+    except (AttributeError, ImportError, KeyError, TypeError, IndexError, ValueError, OverflowError):
+        return adapter._card_toast("无法核对当前提问，请在原会话中确认")
+
+
+def _respond(adapter, event, state, value):
     from .upstream.cards import operator_refusal, validate_card_action
     from gateway.approval_actor import clarify_refusal, refusal_text
-    from tools import clarify_gateway as gateway
+    gateway = host.clarify_api()
+    if gateway is None:
+        return adapter._card_toast("当前提问已失效")
 
     ident = value["clarify_id"]
     checked = validate_card_action(adapter, event=event, state=state, label="clarify", ident=ident)
@@ -105,11 +114,10 @@ def respond(adapter, event, state, value):
     with state["hfc_lock"]:
         entry = gateway.get_pending(ident)
         choices = state["hfc_choices"]
-        deadline = getattr(entry, "wait_window", None)
         if (adapter._clarify_state.get(ident) is not state or not entry or state["hfc_entry"]() is not entry
                 or entry.session_key != state["session_key"] or tuple(entry.choices or ()) != choices
                 or not entry.multi_select or entry.question != state["question"]
-                or deadline and deadline[1] is not None and time.time() >= deadline[1]):
+                or not host.live_form(entry)):
             return adapter._card_toast("本次提问已失效")
         operation = value.get("hermes_clarify_action")
         if value.get("hfc_key") != state["hfc_key"]:
@@ -128,7 +136,7 @@ def respond(adapter, event, state, value):
             accepted = gateway.resolve_gateway_clarify(ident, result)
         except Exception:
             return adapter._card_toast("提交未确认，请检查当前提问")
-        if not accepted:
+        if accepted is not True:
             return adapter._card_toast("本次提问已失效或已提交")
         if adapter._clarify_state.get(ident) is state:
             del adapter._clarify_state[ident]

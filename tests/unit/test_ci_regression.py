@@ -711,3 +711,24 @@ def test_python314_feishu_sdk_compat_runs_legacy_then_exact_hermes_pair():
     install, test = pinned["run"].strip().splitlines()
     assert install == 'python -m pip install "lark-oapi==1.7.5" "websockets==15.0.1"'
     assert test == command
+
+
+def test_native_compatibility_tracks_both_hosts_and_compares_the_packages():
+    workflow = yaml.safe_load((ROOT / ".github/workflows/hfc6-hosts.yml").read_text(encoding="utf-8"))
+    triggers = workflow.get("on", workflow.get(True))
+    assert triggers["schedule"] and "workflow_dispatch" in triggers
+    assert workflow["permissions"] == {"contents": "read"}
+    jobs = workflow["jobs"]
+    hosts = jobs["hosts"]
+    assert hosts["strategy"]["fail-fast"] is False
+    assert hosts["strategy"]["matrix"]["channel"] == ["stable", "main"]
+    steps = "\n".join(step.get("run", "") for step in hosts["steps"])
+    for required in ("releases/latest", "refs/heads/main", "--hermes-commit", "--extended",
+                     ".restored_config", ".snapshot_unchanged", ".same_session_key", "sha256sum"):
+        assert required in steps
+    compare = jobs["same-package"]
+    assert compare["needs"] == "hosts"
+    assert ".[0].archive_sha256 == .[1].archive_sha256" in compare["steps"][-1]["run"]
+    catalog = jobs["feishu-catalog"]["steps"][-1]["run"]
+    assert "hermes-official-plugins" in catalog and 'select(.path=="feishu"' in catalog
+    assert "::warning::" in catalog

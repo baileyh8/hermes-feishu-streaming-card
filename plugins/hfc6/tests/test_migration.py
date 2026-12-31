@@ -225,6 +225,10 @@ class Migration(unittest.IsolatedAsyncioTestCase):
             self.assertIsNone(act("submit"))
             self.assertIn("multi_select_static", str(act("resume")))
             self.assertIn("最新", act("submit", key))
+            for malformed in [(0,), (0, "future"), {}, (0, float("nan"))]:
+                entry.wait_window = malformed
+                self.assertIn("失效", act("submit"))
+            claim.assert_not_called()
             entry.wait_window = (0, 1)
             self.assertIn("失效", act("submit"))
             entry.wait_window = None

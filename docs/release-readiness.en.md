@@ -2,7 +2,9 @@
 
 ## Current candidate
 
-This branch targets `6.1.0`. It is under development. The [6.0.1 release notes](release-notes-v6.0.1.md) cover the previous release only.
+This branch targets `6.2.0`. It is under development. The [6.1.0 release notes](release-notes-v6.1.0.md) cover the previous release only.
+
+[6.2.0 host compatibility and validation scope (Chinese)](plans/hfc-6.2.0.md)
 
 ## v5.0.42
 

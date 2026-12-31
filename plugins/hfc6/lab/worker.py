@@ -922,6 +922,101 @@ class Enhanced(Native):
         self.assertEqual(self.im.answers(), ["before", "after blue"])
         self.assertEqual(len(self.im.messages), 3)
 
+    async def test_optional_host_argument_forwarded_once(self):
+        from unittest.mock import patch
+        base = type(self.adapter).__mro__[1]
+        original = base.send_final_ledgered
+        calls = []
+
+        async def extended(adapter, *args, trace_id=None, **kwargs):
+            calls.append(trace_id)
+            return await original(adapter, *args, **kwargs)
+
+        event = event_for(incoming="om_extra_option")
+        with patch.object(base, "send_final_ledgered", extended):
+            result, _ = await self.adapter.send_final_ledgered(
+                event, build_session_key(event.source), "extra option", dict(META),
+                reply_to=ROOT, trace_id="test")
+        self.assertTrue(result.success)
+        self.assertEqual(calls, ["test"])
+        self.assertEqual(self.im.answers(), ["extra option"])
+
+    async def test_final_in_joined_task_uses_original_card(self):
+        from unittest.mock import patch
+        event = event_for(incoming="om_joined_send")
+        original = self.adapter._send_with_retry
+
+        async def joined(*args, **kwargs):
+            return await asyncio.create_task(original(*args, **kwargs))
+
+        with patch.object(self.adapter, "_send_with_retry", joined):
+            for _ in range(2):
+                result, _ = await self.adapter.send_final_ledgered(
+                    event, build_session_key(event.source), "joined", dict(META), reply_to=ROOT)
+                self.assertTrue(result.success)
+        self.assertEqual([m.kind for m in self.im.messages.values()], ["interactive"])
+        self.assertEqual(self.im.answers(), ["joined"])
+
+    async def test_rebound_ledger_after_book_loss_never_creates_again(self):
+        event = event_for(incoming="om_rebound_final")
+        for _ in range(2):
+            result, _ = await self.adapter.send_final_ledgered(
+                event, build_session_key(event.source), "rebound", dict(META), reply_to=ROOT)
+            self.assertTrue(result.success)
+            self.adapter.book.slots.clear()
+        self.assertEqual(len(self.im.requests), 1)
+        self.assertEqual(self.im.answers(), ["rebound"])
+
+    async def test_ambiguous_live_retry_uses_original_uuid_after_eviction(self):
+        event = event_for(incoming="om_rebound_pending")
+        key = build_session_key(event.source)
+        self.im.drop = 2
+        first, _ = await self.adapter.send_final_ledgered(
+            event, key, "unacknowledged", dict(META), reply_to=ROOT)
+        self.assertFalse(first.success)
+        self.adapter.book.slots.clear()
+        retry, _ = await self.adapter.send_final_ledgered(
+            event, key, "unacknowledged", dict(META), reply_to=ROOT)
+        self.assertTrue(retry.success)
+        self.assertEqual(self.im.answers(), ["unacknowledged"])
+        self.assertEqual(len(self.im.requests), 3)
+        self.assertEqual(self.im.requests[0], self.im.requests[-1])
+
+    async def test_late_joined_send_cannot_repeat_a_closed_delivery(self):
+        from unittest.mock import patch
+        event = event_for(incoming="om_late_copy")
+        original = self.adapter._send_with_retry
+        release = asyncio.Event()
+        children = []
+
+        async def delayed(*args, **kwargs):
+            await release.wait()
+            return await original(*args, **kwargs)
+
+        async def joined(*args, **kwargs):
+            children.append(asyncio.create_task(delayed(*args, **kwargs)))
+            return await original(*args, **kwargs)
+
+        with patch.object(self.adapter, "_send_with_retry", joined):
+            result, _ = await self.adapter.send_final_ledgered(
+                event, build_session_key(event.source), "done", dict(META), reply_to=ROOT)
+        release.set()
+        self.assertTrue(result.success)
+        late = await asyncio.wait_for(children[0], 3)
+        self.assertFalse(late.success)
+        self.assertEqual(len(self.im.requests), 1)
+
+    async def test_missing_seed_with_exact_inbound_uses_stream(self):
+        from weakref import ref
+        event = event_for(incoming="om_missing_seed")
+        route = dict(chat_id=CHAT, reply_to=ROOT, turn_id="no-seed")
+        with bound(event):
+            self.assertFalse(await self.adapter.send_stream_frame("unbound", **route))
+            self.adapter._inbound.set(ref(event))
+            self.assertTrue(await self.adapter.send_stream_frame("draft", **route))
+            self.assertTrue(await self.adapter.send_stream_frame("answer", finalize=True, **route))
+        self.assertEqual(self.im.answers(), ["answer"])
+
     async def test_ledger_receipt_after_context_clear(self):
         event = event_for()
         key = build_session_key(event.source)

@@ -33,7 +33,6 @@ def check_host(ctx, fields, base):
     from gateway.delivery_ledger import compute_obligation_id
     from gateway.platforms.base import SendResult
     from gateway.session_context import bound_session_env
-    from gateway.status import get_process_start_time, start_time_fingerprints_match
 
     check_adapter(base)
     require("register_platform", getattr(ctx, "register_platform", None), **fields)
@@ -44,8 +43,6 @@ def check_host(ctx, fields, base):
     require("list_gateway_approval_authority", list_gateway_approval_authority, "")
     require("slash_confirm.resolve", resolve, session_key="", confirm_id="", choice="")
     require("compute_obligation_id", compute_obligation_id, "", "", "")
-    require("get_process_start_time", get_process_start_time, 0)
-    require("start_time_fingerprints_match", start_time_fingerprints_match, 0, 0)
     require("SendResult", SendResult, success=True, message_id="")
     require("SendResult", SendResult, success=False, error="", raw_response={})
 

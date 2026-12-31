@@ -8,18 +8,17 @@ from dataclasses import replace
 from threading import Lock
 from weakref import ref
 
-from gateway.delivery_ledger import RECONNECTED_MARKER, RECOVERED_MARKER, compute_obligation_id
-from gateway.status import get_process_start_time, start_time_fingerprints_match
+from gateway.delivery_ledger import compute_obligation_id
 from gateway.platforms.base import SendResult
 from hermes_constants import get_process_hermes_home
-from gateway.session_context import bound_session_env
+from . import host
+from .recovery import read_claim
 
 from .appearance import approval_view, receipt_card, render
-from .capabilities import verified_audience
 from .delivery import Book, Owner, Receipt, digest
 from .facts import Facts
 from .observations import CURRENT, borrow
-from .receipts import Write, discard_rejected, lookup, remember
+from .receipts import Write, confirm, discard_rejected, live_receipt, lookup, remember
 from .upstream.adapter import FeishuAdapter
 from .wire import CardWire, render_a2, send_pages
 from .settings import resolve, validate
@@ -31,7 +30,7 @@ _APPROVAL_PLACEHOLDER = "⏸ 等待审批中..."
 
 
 def _bound(name: str) -> str:
-    return bound_session_env("HERMES_SESSION_" + name)
+    return host.bound("HERMES_SESSION_" + name)
 
 
 def _route(app, chat, profile, thread, actor, session, incoming, anchor):
@@ -66,7 +65,6 @@ class HfcAdapter(FeishuAdapter):
         self.wire = CardWire(self)
         self._inbound = ContextVar("hfc6_inbound", default=None)
         self._ledger_owner = ContextVar("hfc6_final_owner", default=None)
-        self._obligation = ContextVar("hfc6_obligation", default=None)
         self._fallback = ContextVar("hfc6_frame_fallback", default=None)
         self._consumer = ContextVar("hfc6_stream_consumer", default=None)
         self._prompt = ContextVar("hfc6_exec_prompt", default=None)
@@ -113,7 +111,7 @@ class HfcAdapter(FeishuAdapter):
 
     def _bound_owner(self, chat, anchor):
         if (_bound("PLATFORM") != "feishu" or _bound("CHAT_ID") != chat
-                or bound_session_env("HERMES_CRON_SESSION") == "1"):
+                or host.bound("HERMES_CRON_SESSION") == "1"):
             return None
         return _route(self._app_id, chat, _bound("PROFILE"), _bound("THREAD_ID"),
                       _bound("ACTOR_ID"), _bound("KEY"), _bound("MESSAGE_ID"), anchor)
@@ -169,28 +167,10 @@ class HfcAdapter(FeishuAdapter):
         # streaming disabled. It seals a typing bubble with a check mark.
         # Decline that transport up front. Never infer intent from the text.
         try:
-            return self._can_stream(event)
-        except (ImportError, AttributeError, TypeError):
+            return host.can_stream(self.gateway_runner, event.source)
+        except (ImportError, AttributeError, TypeError, KeyError, ValueError):
             # A host without the streaming policy API still owns final delivery.
             return False
-
-    def _can_stream(self, event):
-        from gateway.display_config import resolve_display_setting
-        from gateway.run import _load_gateway_config
-        from gateway.run_config_loaders import streaming_config_for_source
-        from gateway.session_authorities import active_authority
-        from gateway.session_policy import policy_for_source
-        from hermes_cli.plugins_dispatch import stream_held
-
-        runner = self.gateway_runner
-        source = event.source
-        streaming = streaming_config_for_source(runner, source)
-        if not streaming.globally_enabled or stream_held() or runner._show_reasoning_for_source(source):
-            return False
-        policy = policy_for_source(runner, source)
-        config = policy.config(active_authority(runner), secrets=False) if policy else _load_gateway_config()
-        override = resolve_display_setting(config, policy.platform if policy else "feishu", "streaming")
-        return streaming.enabled_for(override)
 
     def _observation_route(self, event):
         origin = self._inbound.get()
@@ -268,9 +248,14 @@ class HfcAdapter(FeishuAdapter):
         owner = self._bound_owner(chat_id, reply_to)
         if not owner or not isinstance(turn_id, str) or not turn_id:
             return False
-        if not text and not finalize:
+        # Some hosts may stream the first delta without a separate empty
+        # frame. Never infer a turn from a late finalize or a session alone.
+        first = not finalize and bool(text) and self.book.lookup(owner) is None
+        if not finalize and (not text or first):
             origin = self._inbound.get()
             event = origin() if origin else None
+            if first and (event is None or self._eligible(event, owner.session, owner.anchor) != owner):
+                return False
             if event:
                 if not self._policy(event)[1]:
                     return False
@@ -283,7 +268,8 @@ class HfcAdapter(FeishuAdapter):
             self._consumer.set((ref(asyncio.current_task()), turn_id))
             self._seeded.set()
             self._seeded.clear()
-            return True
+            if not text:
+                return True
         slot = self.book.lookup(owner, turn_id)
         if not slot:
             return False
@@ -295,14 +281,17 @@ class HfcAdapter(FeishuAdapter):
             # Both supported hosts register the question BEFORE closing the
             # current segment, but pause typing only AFTER the close. Never
             # seal this turn's observations at that intermediate boundary.
-            from approval.clarify_gateway import has_pending
-            if not slot.closed and not slot.closing and has_pending(owner.session):
+            if not slot.closed and not slot.closing and host.awaiting_input(owner.session) is True:
                 slot.preface = True
                 scope = CURRENT.get()
                 if (not slot.frame_text and scope and scope.adapter() is self and scope.turn
                         and scope.turn.tool_only_before_prompt(owner)):
-                    from agent.i18n import t
-                    if text == t("gateway.clarify.native_stream_placeholder"):
+                    try:
+                        from agent.i18n import t
+                        placeholder = t("gateway.clarify.native_stream_placeholder")
+                    except (ImportError, KeyError, AttributeError, TypeError):
+                        placeholder = None
+                    if placeholder and text == placeholder:
                         text = "本次工具调用需要你补充信息。"
             if (slot.preface and not slot.frame_text and text == _APPROVAL_PLACEHOLDER
                     and slot.sealed_seconds is None):
@@ -338,7 +327,11 @@ class HfcAdapter(FeishuAdapter):
     async def handle_message(self, event):
         # The native background task inherits a borrowed event. No lookup by
         # most recent chat, no cross-turn registry, no extension of its life.
-        token = self._inbound.set(ref(event))
+        try:
+            reference = ref(event)
+        except TypeError:
+            return await super().handle_message(event)
+        token = self._inbound.set(reference)
         try:
             with borrow(self, event):
                 return await super().handle_message(event)
@@ -346,6 +339,13 @@ class HfcAdapter(FeishuAdapter):
             self._inbound.reset(token)
 
     def _eligible(self, event, session_key, reply_to, is_ephemeral_response=False):
+        try:
+            return self._event_owner(event, session_key, reply_to, is_ephemeral_response)
+        except (AttributeError, TypeError, ValueError):
+            # Unknown inbound shapes belong to the native adapter.
+            return None
+
+    def _event_owner(self, event, session_key, reply_to, is_ephemeral_response):
         # Hermes selects the actual sending adapter and owns the delivery ledger.
         # Context is local to this instance and task, not serialized as metadata.
         src = event.source
@@ -364,15 +364,12 @@ class HfcAdapter(FeishuAdapter):
         return owner
 
     def _terminal_event(self, owner):
-        from approval.clarify_gateway import has_pending
-        from approval.gate import list_gateway_approval_authority
-
         origin = self._inbound.get()
         event = origin() if origin else None
         if (event is None or not self.gateway_runner
                 or self._eligible(event, owner.session, owner.anchor) != owner
                 or self._final_delivery_adapter(event.source) is not self
-                or has_pending(owner.session) or list_gateway_approval_authority(owner.session)):
+                or host.awaiting_input(owner.session) is not False or host.approval_ids(owner.session) != frozenset()):
             return None
         return event
 
@@ -402,7 +399,8 @@ class HfcAdapter(FeishuAdapter):
         async def deliver(route, body, target, nonce):
             if body != payload and slot.motion:
                 return await slot.motion.preview(route, body, target, nonce)
-            oid = self._obligation.get() if not stream_final else None
+            scope = self._ledger_owner.get()
+            oid = scope.oid if scope and not stream_final else None
             if oid and body == payload:
                 saved = await asyncio.to_thread(remember, get_process_hermes_home(), oid,
                                         self._delivery_profile(), Write(route, target, nonce, digest(body),
@@ -419,39 +417,53 @@ class HfcAdapter(FeishuAdapter):
         return await slot.publish(payload, True, deliver)
 
     async def send_final_ledgered(self, event, session_key, text_content, metadata, *,
-                                  reply_to, is_ephemeral_response=False):
+                                  reply_to, is_ephemeral_response=False, **options):
         anchor = reply_to or (metadata or {}).get("reply_to_message_id")
         owner = self._eligible(event, session_key, anchor, is_ephemeral_response)
         aliases = (event.message_id, event.reply_to_message_id) if owner and owner.thread else (anchor,)
-        scope = (ref(asyncio.current_task()), owner, digest(text_content), aliases) if owner else None
+        scope = host.FinalDelivery.open(owner, aliases, text_content, event) if owner else None
         token = self._ledger_owner.set(scope)
-        delivery = self._obligation.set(None)
         try:
             return await super().send_final_ledgered(
-                event, session_key, text_content, metadata, reply_to=reply_to,
-                is_ephemeral_response=is_ephemeral_response)
+                event, session_key, text_content, dict(metadata or {}) if scope else metadata, reply_to=reply_to,
+                is_ephemeral_response=is_ephemeral_response, **options)
         finally:
-            self._obligation.reset(delivery)
+            if scope:
+                scope.close()
             self._ledger_owner.reset(token)
 
     async def _record_delivery_obligation(self, event, session_key, text_content, delivery_adapter,
-                                          is_ephemeral_response, routing_metadata=None):
+                                          is_ephemeral_response, routing_metadata=None, **options):
         oid = await super()._record_delivery_obligation(
             event, session_key, text_content, delivery_adapter, is_ephemeral_response,
-            routing_metadata=routing_metadata)
-        if delivery_adapter is self and self._ledger_owner.get():
-            self._obligation.set(oid)
+            routing_metadata=routing_metadata, **options)
+        scope = self._ledger_owner.get()
+        if (scope and delivery_adapter is self and not is_ephemeral_response
+                and self._eligible(event, session_key, scope.owner.anchor) == scope.owner):
+            scope.bind(event, session_key, text_content, routing_metadata, oid, compute_obligation_id)
         return oid
 
     def _delivery_profile(self):
         return getattr(self, "_owner_profile", None) or "default"
 
     async def _reconcile(self, chat, content, metadata):
-        marker = next((x for x in (RECOVERED_MARKER, RECONNECTED_MARKER) if content.startswith(x)), "")
-        if not marker or _bound("PLATFORM") or set(metadata) - {"thread_id"}:
+        api = host.replay_api()
+        if not api or not isinstance(content, str):
+            return None
+        prefixes, get_process_start_time, start_time_fingerprints_match = api
+        marker = next((x for x in prefixes if content.startswith(x)), "")
+        if not marker or set(metadata) - {"thread_id"}:
             return None
         text = content[len(marker):]
+        home, profile = get_process_hermes_home(), self._delivery_profile()
+        claim = await asyncio.to_thread(read_claim, home, profile, chat, metadata.get("thread_id") or "",
+                                        text, get_process_start_time, start_time_fingerprints_match)
+        if not claim:
+            return None
 
+        return await self._replay(home, profile, chat, metadata.get("thread_id") or "", text, claim)
+
+    async def _replay(self, home, profile, chat, thread, text, claim):
         def task(elapsed, info=None):
             return render(text, seconds=elapsed, info=info)
 
@@ -486,10 +498,9 @@ class HfcAdapter(FeishuAdapter):
             return render(text, seconds=elapsed, info=info, style=validate(style))
 
         for project in candidates:
-            write = await asyncio.to_thread(lookup, get_process_hermes_home(), self._app_id,
-                                            self._delivery_profile(), chat, metadata.get("thread_id") or "",
-                                            text, project, compute=compute_obligation_id,
-                                            started=get_process_start_time, matches=start_time_fingerprints_match,
+            write = await asyncio.to_thread(lookup, home, self._app_id,
+                                            profile, chat, thread, text, project, claim=claim,
+                                            compute=compute_obligation_id,
                                             project_facts=project if project in with_facts else None,
                                             project_style=styled if project is current else None)
             if write is not None:
@@ -528,15 +539,18 @@ class HfcAdapter(FeishuAdapter):
         md = metadata or {}
         anchor = reply_to or md.get("reply_to_message_id")
         scope = self._ledger_owner.get()
-        ledgered = bool(scope and scope[0]() is asyncio.current_task() and scope[2] == digest(content))
-        owner = scope[1] if ledgered else self._bound_owner(chat_id, anchor)
-        if not scope and not owner and not anchor and not retry:
+        if scope and scope.expired_send(chat_id, content, metadata):
+            return SendResult(success=False, error="HFC6: delivery scope ended",
+                              raw_response={"delivery_uncertain": True})
+        ledgered = bool(scope and scope.matches(chat_id, content, metadata))
+        owner = scope.owner if ledgered else self._bound_owner(chat_id, anchor)
+        if not scope and not owner and not anchor and not retry and not _bound("PLATFORM"):
             restored = await self._reconcile(chat_id, content, md)
             if restored is not None:
                 return restored
         consumer = self._consumer.get()
         notified = (md.get("notify") is True and consumer and consumer[0]() is asyncio.current_task())
-        aliases = scope[3] if ledgered else (owner.anchor,) if owner else ()
+        aliases = scope.aliases if ledgered else (owner.anchor,) if owner else ()
         if (owner and owner.chat == chat_id and owner.app == self._app_id
                 and (not anchor or anchor in aliases or anchor == owner.anchor)
                 and (not md.get("thread_id") or md["thread_id"] == owner.thread)
@@ -552,6 +566,22 @@ class HfcAdapter(FeishuAdapter):
                         slot = self.book.lookup(replace(owner, anchor=alias))
                         if slot:
                             break
+                if slot is None and scope.oid:
+                    # A fresh, exact host obligation can prove a retry after
+                    # eviction. No host database query or text-based matching.
+                    home, profile = get_process_hermes_home(), self._delivery_profile()
+                    prior = await asyncio.to_thread(live_receipt, home, profile, owner, scope.oid)
+                    if isinstance(prior, str):
+                        return SendResult(success=True, message_id=prior)
+                    slot = self.book.lookup(owner)
+                    if slot is None and prior:
+                        restored = await self._replay(home, profile, chat_id, owner.thread, content, prior)
+                        if restored is None:
+                            return SendResult(success=False, error="HFC6: original write unavailable",
+                                              raw_response={"delivery_uncertain": True})
+                        if restored.success:
+                            await asyncio.to_thread(confirm, home, profile, owner, scope.oid, restored.message_id)
+                        return restored
                 if slot is None:
                     slot = self.book.seed(owner, "ledger:" + owner.incoming)
             if slot:
@@ -574,6 +604,9 @@ class HfcAdapter(FeishuAdapter):
                         if ledgered and result.state == "unknown":
                             result = await self._publish(slot, payload, content)
                         if result.state == "confirmed":
+                            if ledgered and scope.oid:
+                                await asyncio.to_thread(confirm, get_process_hermes_home(),
+                                                        self._delivery_profile(), owner, scope.oid, result.message_id)
                             return SendResult(success=True, message_id=result.message_id)
                         if result.state == "rejected":
                             return await self._native_after_rejection(slot, content, digest(payload), md)
@@ -647,7 +680,8 @@ class HfcAdapter(FeishuAdapter):
                 return SendResult(success=False, error="HFC6: conflicting fallback",
                                   raw_response={"delivery_uncertain": True})
             slot.closing = key
-            oid = self._obligation.get()
+            scope = self._ledger_owner.get()
+            oid = scope.oid if scope else None
             if oid:
                 await asyncio.to_thread(discard_rejected, get_process_hermes_home(), oid, slot.nonce)
             result = await super().send(slot.owner.chat, content, reply_to=slot.owner.anchor, metadata=md)
@@ -656,7 +690,7 @@ class HfcAdapter(FeishuAdapter):
             return result
 
     def _send_retry_is_final(self, result):
-        raw = result.raw_response
+        raw = getattr(result, "raw_response", None)
         if isinstance(raw, dict) and raw.get("delivery_uncertain") is True:
             return True
         return super()._send_retry_is_final(result)
@@ -678,15 +712,12 @@ class HfcAdapter(FeishuAdapter):
         if (not _issued_here(state, event) or not state.get("request_id")
                 or action_value.get("hermes_action") not in state.get("hfc_actions", ())):
             return self._card_response()
-        from approval.gate import list_gateway_approval_authority
-        if not any(row.get("request_id") == state["request_id"]
-                   for row in list_gateway_approval_authority(state["session_key"])):
-            return self._card_response()
         # SDK callbacks may run on different threads. Suppress contradictory
         # inline cards while the original, asynchronous resolver is queued.
         # A refused click returns no card and leaves the prompt usable.
         with state["hfc_reply_lock"]:
-            if state.get("hfc_replied") or self._approval_state.get(ident) is not state:
+            if (state.get("hfc_replied") or self._approval_state.get(ident) is not state
+                    or state["request_id"] not in (host.approval_ids(state["session_key"]) or ())):
                 return self._card_response()
             response = super()._handle_approval_card_action(event=event, action_value=action_value, loop=loop)
             if getattr(response, "card", None) is not None:
@@ -722,30 +753,30 @@ class HfcAdapter(FeishuAdapter):
                             for b in e.get("actions", []) if "hermes_action" in b.get("value", {}))
             extra = {**(kwargs.get("extra_state") or {}), "hfc_actions": actions, "hfc_reply_lock": Lock()}
             prompt = self._prompt.get()
-            if (prompt is not None and prompt.chat_id == chat_id and prompt.session_key == kwargs.get("session_key")
-                    and prompt.request_id == extra.get("request_id")
-                    and len(prompt.command) <= self._EA_CMD_BUDGET):
+            if host.approval_matches(prompt, chat_id, kwargs.get("session_key"),
+                                     extra.get("request_id"), self._EA_CMD_BUDGET):
                 scope = CURRENT.get()
                 if scope and scope.adapter() is self and scope.turn:
                     key = scope.turn.pending_tool()
                     if key:
                         extra["hfc_observer"] = (ref(scope.turn), key)
-                from gateway import approval_actor
-                from gateway.platforms import base
-                audience = verified_audience(prompt, self, getattr(base, "render_exec_approval", None),
-                                             getattr(approval_actor, "request_audience_line", None))
-                if audience is not None:
-                    if style.get("approval_rule_hints"):
-                        from .display.approval_rule_hints import approval_rule_hint_line
-                        keys = getattr(prompt, "pattern_keys", None)
-                        if isinstance(keys, (list, tuple)):
-                            hint = approval_rule_hint_line(keys)
-                            if hint:
-                                audience = (audience + "\n" + hint).strip()
-                    projection = approval_view(prompt, card, kwargs.get("state_id"), audience=audience,
-                                               deadline=self._ea_deadline_line(), warning=self._EA_SMART_DENY_LINE)
-                    if projection is not None:
-                        card, extra["hfc_review"] = projection
+                audience = host.optional_review(prompt, self)
+                try:
+                    if audience is not None:
+                        if style.get("approval_rule_hints"):
+                            from .display.approval_rule_hints import approval_rule_hint_line
+                            keys = getattr(prompt, "pattern_keys", None)
+                            if isinstance(keys, (list, tuple)):
+                                hint = approval_rule_hint_line(keys)
+                                if hint:
+                                    audience = (audience + "\n" + hint).strip()
+                        projection = approval_view(prompt, card, kwargs.get("state_id"), audience=audience,
+                                                   deadline=self._ea_deadline_line(), warning=self._EA_SMART_DENY_LINE)
+                        if projection is not None:
+                            card, extra["hfc_review"] = projection
+                except (AttributeError, IndexError, TypeError, ValueError, KeyError):
+                    # A changed optional prompt field must not suppress the stock card.
+                    pass
             kwargs["extra_state"] = extra
         result = await super()._send_interactive_card(chat_id, card, metadata, failure_message, **kwargs)
         states = kwargs.get("state_map")
@@ -759,14 +790,11 @@ class HfcAdapter(FeishuAdapter):
         if not state or not mid or state.get("message_id") != mid or state.get("hfc_replied"):
             return
         if states is self._approval_state:
-            from approval.gate import list_gateway_approval_authority
-            if not state.get("request_id") or not any(
-                    row.get("request_id") == state["request_id"]
-                    for row in list_gateway_approval_authority(state["session_key"])):
+            if state.get("request_id") not in (host.approval_ids(state["session_key"]) or ()):
                 return
         else:
-            from tools.clarify_gateway import get_pending
-            entry = get_pending(ident)
+            api = host.clarify_api()
+            entry = api.get_pending(ident) if api else None
             if not entry or entry.session_key != state["session_key"]:
                 return
         await super().send(state["chat_id"], "仍需你的选择，请在原卡片中处理。", reply_to=mid,
@@ -797,8 +825,8 @@ class HfcAdapter(FeishuAdapter):
             result = await super()._send_exec_approval_prompt(prompt)
         finally:
             self._prompt.reset(token)
-        if result.success:
-            self._mark_boundary("approval", prompt.chat_id, prompt.session_key, prompt.metadata)
+        if result.success and getattr(prompt, "chat_id", "") and getattr(prompt, "session_key", ""):
+            self._mark_boundary("approval", prompt.chat_id, prompt.session_key, getattr(prompt, "metadata", None))
         return result
 
     async def send_clarify(self, chat_id, question, choices, clarify_id, session_key, metadata=None):

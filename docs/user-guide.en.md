@@ -612,7 +612,7 @@ Use `install-docker.sh` inside an existing Hermes container. It defaults to
 script selects Hermes venv Python and does not fall back to system Python unless
 `HFC_PYTHON` is set.
 
-The Compose example defaults `HFC_VERSION` to `v6.1.0`.
+The Compose example defaults `HFC_VERSION` to `v6.2.0`.
 
 Example:
 

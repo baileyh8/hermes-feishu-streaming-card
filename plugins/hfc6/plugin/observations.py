@@ -299,7 +299,9 @@ def borrow(adapter, event):
 def available_hooks(advertised, reasoning):
     # Binding a turn comes first. Tool rows need both lifecycle events.
     # Reasoning needs request completion to discard the previous iteration.
-    names = set(HOOKS) if advertised is None else set(HOOKS).intersection(advertised)
+    if advertised is not None and not isinstance(advertised, (dict, set, frozenset, list, tuple)):
+        return ()
+    names = {kind for kind in HOOKS if advertised is None or kind in advertised}
     if "pre_llm_call" not in names:
         return ()
     if not {"on_tool_start", "post_tool_call"} <= names:
@@ -332,8 +334,12 @@ def register(ctx, config):
             style["show_reasoning"] = False
         return Options.read(config, style, resolve_display_setting)
 
+    enabled = set()
+
     def observer(kind):
         def receive(**values):
+            if kind not in enabled:
+                return
             if kind == "on_stream_delta" and values.get("kind") != "reasoning":
                 return
             scope = CURRENT.get()
@@ -346,5 +352,14 @@ def register(ctx, config):
                     return
         return receive
 
-    for kind in available_hooks(getattr(plugins, "VALID_HOOKS", None), config["plugins"].get("stream_reasoning_deltas") is True):
-        ctx.register_hook(kind, observer(kind))
+    reasoning = config["plugins"].get("stream_reasoning_deltas") is True
+    for kind in available_hooks(getattr(plugins, "VALID_HOOKS", None), reasoning):
+        try:
+            if ctx.register_hook(kind, observer(kind)) is not False:
+                enabled.add(kind)
+        except (ValueError, TypeError, KeyError, AttributeError, NotImplementedError):
+            continue
+    # An incomplete pair is not a timeline. Inert callbacks also cover hosts
+    # which register a callback before reporting a failure.
+    enabled.intersection_update(available_hooks(enabled, reasoning))
+    return frozenset(enabled)
