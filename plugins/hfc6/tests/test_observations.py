@@ -72,6 +72,32 @@ class ObservationTests(unittest.TestCase):
         info = self.turn.snapshot(self.owner, final=final)
         return self.view.render(text, seconds=4, phase="final" if final else "stream", info=info)
 
+    def test_clarify_boundary_does_not_seal_the_following_request(self):
+        self.api()
+        self.tool(tool_name="clarify")
+        self.assertEqual(self.turn.snapshot(self.owner).tools[0].status, "running")
+        self.tool("ok", tool_name="clarify")
+        self.api("more")
+        self.api("more")
+        self.tool("error", tool_name="clarify")
+        final = self.turn.snapshot(self.owner, final=True)
+        self.assertEqual(final.tools[0].status, "success")
+        self.assertEqual((final.input_tokens, final.output_tokens), (2400, 128))
+        self.api("late")
+        self.assertEqual(self.turn.snapshot(self.owner, final=True), final)
+
+    def test_deny_choice_is_only_an_annotation_and_cannot_override_hermes(self):
+        self.api()
+        self.tool()
+        self.turn.deny_click(self.turn.pending_tool())
+        self.assertEqual(self.turn.snapshot(self.owner).tools[0].status, "running")
+        self.tool("error")
+        result = self.turn.snapshot(self.owner, final=True)
+        self.assertEqual(result.tools[0].detail, "已选拒绝")
+        self.assertEqual(result.tools[0].status, "failed")
+        self.assertIn("已答复", self.view.render("ok", info=result, mist=True))
+        self.assertEqual(self.facts.Facts.load(result.dump()), result)
+
     def test_optional_observers_follow_the_available_events(self):
         select = self.obs.available_hooks
         self.assertEqual(select(None, True), self.obs.HOOKS)

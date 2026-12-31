@@ -171,6 +171,19 @@ class Turn:
             return (self.sealed is None and self.only_tools and self.completed > 0
                     and self.owner is not None and replace(owner, anchor=self.owner.anchor) == self.owner)
 
+    def pending_tool(self):
+        with self.lock:
+            pending = [k for k, step in self.calls.items() if step.status == "running"]
+            return pending[0] if len(pending) == 1 else None
+
+    def deny_click(self, key):
+        # Record only the button that the official adapter accepted. Hermes
+        # still establishes the outcome; no new resolution path lives here.
+        with self.lock:
+            step = self.calls.get(key)
+            if step and step.status == "running" and self.sealed is None:
+                self.calls[key] = replace(step, detail="已选拒绝")
+
     def _tool(self, kind, values):
         rid, call = _id(values.get("api_request_id")), _id(values.get("tool_call_id"))
         name = label(values.get("tool_name"), tool=True)
@@ -191,7 +204,10 @@ class Turn:
             if not status:
                 return False
             duration = metric_count(values.get("duration_ms"))
-            self.calls[key] = Step(name, status, duration, detail=_safe_detail(values, previous.detail if previous else ""))
+            detail = _safe_detail(values, previous.detail if previous else "")
+            if previous and previous.detail == "已选拒绝" and status in ("failed", "cancelled"):
+                detail = "已选拒绝"
+            self.calls[key] = Step(name, status, duration, detail=detail)
         return True
 
     def snapshot(self, owner: Owner, *, final: bool = False) -> Facts | None:

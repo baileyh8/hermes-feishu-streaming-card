@@ -30,7 +30,7 @@ def _status(title, color, seconds, mist):
     if mist:
         text = _markdown("turn_state", f"<text_tag color='{color}'>{title}</text_tag>")
     else:
-        icon = {"已完成": "yes_filled", "状态更新": "info_outlined"}.get(title, "time_outlined")
+        icon = {"已完成": "yes_filled", "状态更新": "info_outlined", "已答复 · 已选拒绝": "info_outlined"}.get(title, "time_outlined")
         text = _markdown("turn_state", f'<font color="{color}">**{title}**</font>')
         text["icon"] = _icon(icon, color)
     time = _note("turn_elapsed", _format_duration(seconds)) if seconds > 0 else None
@@ -130,7 +130,8 @@ def apply(card, *, seconds: int, info: Facts | None, final: bool, mist: bool, re
         # inside the panel. Failures and cancellations must stay visible.
         entries = [e for e in panel["elements"]
                    if e.get("element_id", "").startswith("auxiliary_timeline_toolentry_")]
-        if tools and len(entries) == len(tools) and all(t.status in ("success", "running") for t in tools):
+        if tools and len(entries) == len(tools) and all(
+                t.status in ("success", "running") or t.detail == "已选拒绝" for t in tools):
             remove.update(e.get("element_id") for e in elements
                           if e.get("element_id", "").startswith("tool_activity_"))
         # IM accepts the long V5 timeline keys, but CardKit rejects them with
@@ -142,6 +143,8 @@ def apply(card, *, seconds: int, info: Facts | None, final: bool, mist: bool, re
                     row["content"] = "**实时思考**\n" + row["content"][len(prefix):]
             if len(row.get("element_id", "")) > 20:
                 row["element_id"] = f"history_{index}"
+    if final and info and any(t.detail == "已选拒绝" for t in info.tools):
+        title, color = "已答复 · 已选拒绝", "blue"
     result = [_status(title, color, seconds, mist)]
     for element in elements:
         if element.get("element_id") in remove:

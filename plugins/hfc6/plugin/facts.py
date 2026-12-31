@@ -69,7 +69,7 @@ class Facts:
                     or not _count(step.duration_ms)):
                 raise ValueError("invalid final tool")
             if not isinstance(step.detail, str) or step.detail and not re.fullmatch(
-                    r"(?:后台|超时|权限不足|文件不存在|连接失败|已拒绝|[0-9]{1,7} 行|上限 [0-9]{1,7})(?: · (?:超时|权限不足|文件不存在|连接失败|已拒绝|上限 [0-9]{1,7})){0,2}", step.detail):
+                    r"(?:已选拒绝|后台|超时|权限不足|文件不存在|连接失败|已拒绝|[0-9]{1,7} 行|上限 [0-9]{1,7})(?: · (?:超时|权限不足|文件不存在|连接失败|已拒绝|上限 [0-9]{1,7})){0,2}", step.detail):
                 raise ValueError("invalid detail")
             row = [step.name, step.status, step.duration_ms]
             if step.detail:

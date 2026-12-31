@@ -82,9 +82,51 @@ class Migration(unittest.IsolatedAsyncioTestCase):
         for bad in ([], ["1", "1"], ["-1"], [False], ["2"], ["0", "other"]):
             self.assertIsNone(forms.answer(choices, {"hfc_multi": bad}))
         self.assertIsNone(forms.answer(choices, {"hfc_other": "a" * 5000}))
+        done = forms.settled_form({"question": '请选择 Reply "skip" to skip this question.'},
+                                  "✅ answered: 乙", "grey")
+        self.assertNotIn("skip", str(done))
+        self.assertIn("已回答：乙", str(done))
         raw = forms.build_form("请选择", choices, "abc", "key", False)
         self.assertIn("multi_select_static", str(raw))
+        select = raw["elements"][1]["elements"][0]
+        self.assertEqual([x["text"]["content"] for x in select["options"]], ["甲", "乙"])
+        self.assertEqual([x["value"] for x in select["options"]], ["0", "1"])
         self.assertNotIn("multi_select_static", str(forms.build_form("请选择", choices, "abc", "key", True)))
+
+    def test_localized_review_preserves_unknown_policy_and_targets(self):
+        view = self.view
+        actor = "ou_" + "a" * 32
+        line = f"Who can answer: {actor}, a listed approver or an admin."
+        self.assertNotIn(actor, view._audience(line))
+        self.assertIn("发起人", view._audience(line))
+        self.assertEqual(view._audience("Different policy"), "Different policy")
+        self.assertIn("5 分钟", view._deadline("If you don't answer within 5 minutes it will NOT run."))
+        self.assertEqual(view._deadline("Never"), "Never")
+        reason = ("Write to protected agent-instruction file(s): check.hfc6. "
+                  "These files steer future agent behavior; approval is always required (not bypassed by auto-approve).")
+        self.assertIn("受保护", view._reason("write_file (new file) /x/check.hfc6", reason))
+        self.assertEqual(view._reason("cmd", reason + " other"), reason + " other")
+
+    async def test_navigation_only_from_confirmed_message_in_exact_topic(self):
+        from types import SimpleNamespace as Box
+        from unittest.mock import AsyncMock
+        from dataclasses import replace
+        wire = importlib.import_module("hfc-feishu.wire")
+        owner = replace(self.owner, thread="omt_abc")
+        item = Box(message_id="om_next", chat_id=owner.chat, thread_id=owner.thread,
+                   thread_message_position=22, deleted=False, msg_type="interactive")
+        response = Box(data=Box(items=[item]))
+        adapter = Box(_client=Box(im=Box(v1=Box(message=Box(get=object())))), _app_id=owner.app,
+                      _domain_name="feishu", _build_get_message_request=str,
+                      _response_succeeded=bool, _run_blocking=AsyncMock(return_value=response))
+        lookup = wire.CardWire(adapter).navigation
+        self.assertIn("thread_position=22", (await lookup(owner, "om_next")).url)
+        for field, wrong in (("message_id", "om_other"), ("chat_id", "oc_other"),
+                             ("thread_id", "omt_other"), ("deleted", True), ("msg_type", "text")):
+            with patch.object(item, field, wrong):
+                self.assertIsNone(await lookup(owner, "om_next"))
+        adapter._run_blocking.side_effect = TimeoutError
+        self.assertIsNone(await lookup(owner, "om_next"))
 
     def test_terminal_closures_never_claim_answer(self):
         for kind, expected in (("failure", "处理失败"), ("cancelled", "已取消"), ("future", "未确认")):

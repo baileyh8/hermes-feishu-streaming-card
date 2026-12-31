@@ -1,6 +1,7 @@
 """V5 Markdown and final budgets, transported by the official adapter's SDK."""
 from __future__ import annotations
 
+import asyncio
 import json
 from uuid import UUID, uuid5
 
@@ -30,6 +31,30 @@ def render_a2(text: str) -> str | None:
 class CardWire:
     def __init__(self, adapter):
         self.adapter = adapter
+
+    async def navigation(self, owner: Owner, mid: str):
+        """One optional lookup by confirmed ID, never search a conversation."""
+        adapter = self.adapter
+        try:
+            if adapter._app_id != owner.app or not mid.startswith("om_"):
+                return None
+            request = adapter._build_get_message_request(mid)
+            response = await asyncio.wait_for(
+                adapter._run_blocking(adapter._client.im.v1.message.get, request), timeout=1.5)
+            if not adapter._response_succeeded(response):
+                return None
+            item, = response.data.items
+            if (item.message_id != mid or item.chat_id != owner.chat or item.deleted is not False
+                    or (item.thread_id or "") != owner.thread or item.msg_type != "interactive"):
+                return None
+            data = {k: getattr(item, k, None) for k in (
+                "message_id", "chat_id", "message_position", "thread_id", "thread_message_position")}
+            base = {"lark": "https://open.larksuite.com", "feishu": "https://open.feishu.cn"}
+            return navigation_from_response(data, api_base_url=base.get(adapter._domain_name, ""),
+                                            chat_id=owner.chat, thread_id=owner.thread or None)
+        except Exception:
+            # Missing permission, unsupported fields and timeout leave the confirmed cards intact.
+            return None
 
     async def write(self, owner: Owner, payload: str, target: str, nonce: str) -> Receipt:
         from lark_oapi.api.im.v1 import PatchMessageRequest, PatchMessageRequestBody
@@ -68,7 +93,7 @@ class CardWire:
         return Receipt("unknown")
 
 
-async def send_pages(write, owner, payload, target, nonce, accepted):
+async def send_pages(write, owner, payload, target, nonce, accepted, *, lookup=None):
     """The whole final is one obligation. Never switch carriers after page one."""
     if not payload.startswith("["):
         return await write(owner, payload, target, nonce)
@@ -89,11 +114,14 @@ async def send_pages(write, owner, payload, target, nonce, accepted):
     # Navigation is optional and cannot change an acknowledged delivery.
     for i in range(len(pages) - 1):
         following = accepted[i + 1]
-        if following.navigation is None:
-            continue
         try:
+            navigation = following.navigation
+            if navigation is None and lookup:
+                navigation = await lookup(owner, following.message_id)
+            if navigation is None:
+                continue
             card = json.loads(pages[i])
-            linked = with_continuation_navigation(card, following.navigation,
+            linked = with_continuation_navigation(card, navigation,
                                                   message_id=following.message_id, chat_id=owner.chat)
             if linked is not card:
                 key = str(uuid5(UUID(nonce), str(i))) if i else nonce

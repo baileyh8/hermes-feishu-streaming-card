@@ -31,10 +31,22 @@ def answer(choices, form):
     return json.dumps(selected, ensure_ascii=False) if selected else None
 
 
+def settled_form(state, line, template):
+    question = state["question"].removesuffix('Reply "skip" to skip this question.').rstrip()
+    line = line.replace("✅ answered: ", "已回答：", 1) if line.startswith("✅ answered: ") else line
+    card = {"config": {"update_multi": True},
+            "header": {"template": template, "title": {"tag": "plain_text", "content": "选择结果"}},
+            "elements": [{"tag": "markdown", "content": _literal(question) + "\n\n" + _literal(line)}]}
+    serialize_card_for_delivery(card)
+    return card
+
+
 def build_form(question, choices, ident, key, paused):
     def value(action):
         return {"hermes_clarify_action": action, "clarify_id": ident, "hfc_key": key}
 
+    question = question.removesuffix('Reply "skip" to skip this question.').rstrip() + (
+        '\n回复 skip 可跳过。' if question.endswith('Reply "skip" to skip this question.') else '')
     body = _literal(question) + "\n\n" + "\n".join(
         f"{n}. {_literal(text)}" for n, text in enumerate(choices, 1))
     elements = [{"tag": "markdown", "content": body}]
@@ -43,6 +55,10 @@ def build_form(question, choices, ident, key, paused):
                                  options=[InteractionOption(text, str(i)) for i, text in enumerate(choices)],
                                  callback_token=key)
         form = _legacy_form(_render_multi_select_form(state))
+        select = form["elements"][0]
+        for option, label in zip(select["options"], choices, strict=True):
+            # Keep the form values positional. Long choices stay complete above the control.
+            option["text"]["content"] = label if len(label) <= 40 else label[:36] + "…"
         form["elements"][-1]["value"] = value("submit")
         elements.append(form)
     elements.append({"tag": "action", "actions": [
@@ -117,4 +133,4 @@ def respond(adapter, event, state, value):
         if adapter._clarify_state.get(ident) is state:
             del adapter._clarify_state[ident]
         return adapter._card_response(adapter._settled_clarify_card(
-            {"question": _literal(entry.question)}, "选择已记录", "green"))
+            state, "选择已记录", "green"))

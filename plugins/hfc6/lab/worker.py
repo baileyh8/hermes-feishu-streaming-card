@@ -903,10 +903,13 @@ class Enhanced(Native):
 
     async def test_clarify_reopens_stream(self):
         with bound(event_for()) as key:
-            consumer, task = await self.prompt("Clarify")
             ident = "clarify-lab"
             choices = ["red", "blue"]
             clarify_gateway.register(ident, key, "colour", choices)
+            consumer, task = await self.prompt("Clarify")
+            preface = next(iter(self.im.messages.values())).content
+            self.assertNotIn("已完成", preface)
+            self.assertIn("状态更新", preface)
             result = await self.adapter.send_clarify(CHAT, "colour", choices, ident, key, META)
             self.assertTrue(result.success)
             btn = self.im.button("hermes_clarify_action", "1")

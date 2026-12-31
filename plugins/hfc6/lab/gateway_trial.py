@@ -345,6 +345,8 @@ async def permission(peer, choice):
     if hasattr(approval_actor, "audience_line"):
         audience = approval_actor.audience_line({"chat_type": "group", "requester_name": "Lab sender",
                                                 "approvers": [], "approvers_only": False})
+        if audience == "Who can answer: Lab sender, a listed approver or an admin.":
+            audience = "可回应者：Lab sender、列出的审批人或管理员。"
         assert audience and audience in plain(scope), plain(scope)
     assert not path.exists()
     wrong = await peer.link.send(card_action(valid, "lab_group", "intruder"))
@@ -368,7 +370,11 @@ async def permission(peer, choice):
         if os.environ.get("HFC_LAB_SINGLE_LINE") == "1":
             [preamble] = [c for c in added if "状态更新" in c]
             assert "header" not in json.loads(preamble) and "turn_status" in preamble
-            assert "已完成" not in preamble and "已完成" in after.content
+            assert "已完成" not in preamble
+            if choice == "deny":
+                assert "已答复 · 已选拒绝" in after.content and "已完成" not in after.content
+            else:
+                assert "已完成" in after.content and "已选拒绝" not in after.content
         else:
             [preamble] = [c for c in added if "Hermes Agent · 状态更新" in c]
         assert "hermes_action" not in preamble and "↑" not in preamble

@@ -153,8 +153,9 @@ def _literal(value: str) -> str:
 def _reason(command: str, description: str) -> str:
     # Hermes 1.0.4 tools/builtin/files/guards.py emits this one English
     # template even with a Chinese UI. Preserve any other or amended reason.
-    if command.startswith("<write to ") and command.endswith(">"):
-        targets = command[len("<write to "):-1]
+    if command.startswith(("<write to ", "write_file ")):
+        targets = description.removeprefix("Write to protected agent-instruction file(s): ").partition(
+            ". These files steer future agent behavior;")[0]
         if targets and description == (
             f"Write to protected agent-instruction file(s): {targets}. "
             "These files steer future agent behavior; approval is always "
@@ -163,6 +164,24 @@ def _reason(command: str, description: str) -> str:
             return (f"受保护的指令文件「{targets}」会影响智能体后续行为。"
                     "即使开启自动批准，每次写入也需要确认。")
     return description
+
+
+def _audience(line: str) -> str:
+    # Rewrite only the host's exact sentence. A platform ID isn't a display name.
+    line, sep, hints = line.partition("\n")
+    match = re.fullmatch(r"Who can answer: (.+), a listed approver or an admin\.", line)
+    if match:
+        line = f"可回应者：{match[1]}、列出的审批人或管理员。"
+    line = re.sub(r"(?<=可回应者：)(?:ou|on)_[a-zA-Z0-9_-]+(?=、列出的审批人或管理员。$)", "本次请求的发起人", line)
+    return line + sep + hints
+
+
+def _deadline(line: str) -> str:
+    match = re.fullmatch(r"If you don't answer within (\d+) (second|minute|hour)s? it will NOT run\.", line.strip())
+    if not match:
+        return line
+    unit = {"second": "秒", "minute": "分钟", "hour": "小时"}[match[2]]
+    return f"{match[1]} {unit}内未回应，操作不会执行。"
 
 
 def _project(review: Review, *, decision: str = "", deadline: str = "") -> dict[str, Any]:
@@ -229,14 +248,14 @@ def approval_view(prompt: Any, stock: dict, ident: int, *,
     label = "文件写入预览" if kind == "file_write" else "完整命令"
     scope = "**操作说明**\n" + _literal(_reason(command, reason))
     if audience:
-        scope += "\n\n" + _literal(audience)
+        scope += "\n\n" + _literal(_audience(audience))
     scope += f"\n\n**{label}**\n" + _literal(command)
     if prompt.smart_denied:
         scope += "\n\n" + warning.strip()
     if len(json.dumps(scope, ensure_ascii=False).encode()) > 12_000:
         return None
     review = Review(scope, actions)
-    card = _project(review, deadline=deadline)
+    card = _project(review, deadline=_deadline(deadline))
     buttons = list(_buttons(card))
     if [b.get("value", {}).get("choice") for b in buttons] != choices:
         return None
