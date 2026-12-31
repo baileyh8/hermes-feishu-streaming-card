@@ -13,7 +13,7 @@
 
 ## 升级和验证
 
-沿用现有配置即可升级。先等在途任务结束，停用旧入口，校验后替换插件目录。一个机器人同时只接一个入口。已有 V5 补丁的用户可继续使用三平台兼容包。[安装与回退](https://github.com/baileyh8/hermes-feishu-streaming-card/blob/v6.1.0/docs/hfc6.md)
+新装和升级都推荐 v6.1.0 原生插件。后续功能和版本更新只在 V6 发布。V5 仅用于兼容旧环境。V6 升级可保留原配置。从 V5 迁移请先预览配置，停用旧侧车并恢复受管补丁。一个机器人同时只接一个入口。[安装与回退](https://github.com/baileyh8/hermes-feishu-streaming-card/blob/v6.1.0/docs/hfc6.md)
 
 插件按接口判断兼容性。隔离验证选用 Hermes 1.0.4 和 1.1.2。Mac 飞书实测了表单续答、文件审批和表格翻页。跨用户权限和进程恢复另用隔离环境验证。
 
@@ -21,6 +21,8 @@
 
 ## English summary
 
-HFC 6.1 adds multi-select forms, custom answers, opt-in segmented replies, verified continuation links, file receipts and per-chat routing. Follow-up usage includes requests before and after the question. Hermes still owns approvals and execution. The native ZIP checks APIs at registration and keeps existing settings. Run one Feishu provider per bot.
+Use the native v6.1.0 plugin for new installs and upgrades. Future releases and features will target V6 exclusively. V5 is retained only for compatibility with existing deployments.
+
+HFC 6.1 adds multi-select forms, custom answers, opt-in segmented replies, verified continuation links, file receipts and per-chat routing. Follow-up usage includes requests before and after the question. Hermes still owns approvals and execution. The native ZIP checks APIs at registration and preserves V6 settings. Run one Feishu provider per bot.
 
 [Install or roll back](https://github.com/baileyh8/hermes-feishu-streaming-card/blob/v6.1.0/docs/hfc6.en.md)
