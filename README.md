@@ -17,11 +17,9 @@
 
 **新装和升级都推荐 v6.1.0 原生插件。** 后续功能和版本更新只在 V6 发布。V5 仅为已有侧车环境保留[兼容安装包](README-install.md)。
 
-**32 秒看完四个场景**　展开工具记录、多选后补充答案、拒绝文件写入、在卡片内翻页。
+**界面演示**
 
 https://github.com/user-attachments/assets/df1969c7-446f-4e98-bf7a-76da41d4153a
-
-[下载带配乐的 MP4](https://raw.githubusercontent.com/baileyh8/hermes-feishu-streaming-card/v6.1.0/docs/assets/hfc-v6-demo.mp4) · [查看动图](docs/assets/hfc-v6-preview.webp)　画面来自 Mac 飞书实测截图。
 
 ## 交给 Agent 安装
 

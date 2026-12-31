@@ -282,7 +282,8 @@ def test_readmes_show_inline_media_and_keep_old_credits_together():
         intro = text.split("\n## ", 1)[0]
         assert f'<img src="{cover}"' in intro
         assert re.search(r"^https://github\.com/user-attachments/assets/[a-f0-9-]{36}$", intro, re.M)
-        assert "hfc-v6-demo.mp4" in intro
+        assert ("**Interface demo**" if ".en." in doc else "**界面演示**") in intro
+        assert "hfc-v6-demo.mp4" not in intro
         history = text.split("## Contributors" if ".en." in doc else "## 贡献者", 1)[1]
         folded = history.split("<details>", 1)[1].split("</details>", 1)[0]
         for version in ("v5.0.40", "v5.0.41", "v5.0.42"):

@@ -21,11 +21,9 @@
 
 **Use the native v6.1.0 plugin for new installs and upgrades.** Future releases and features will ship only on V6. [V5 compatibility packages](README-install.md) are for existing sidecar deployments.
 
-**32-second demo** · Tool activity, multi-select answers, approvals and table paging in Feishu for Mac. Chinese captions and original music.
+**Interface demo**
 
 https://github.com/user-attachments/assets/df1969c7-446f-4e98-bf7a-76da41d4153a
-
-[Download MP4](https://raw.githubusercontent.com/baileyh8/hermes-feishu-streaming-card/v6.1.0/docs/assets/hfc-v6-demo.mp4) · [Animated preview](docs/assets/hfc-v6-preview.webp)
 
 ## Ask an agent to install HFC
 
