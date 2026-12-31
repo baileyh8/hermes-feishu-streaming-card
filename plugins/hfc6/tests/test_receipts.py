@@ -187,6 +187,6 @@ class ReceiptTests(unittest.TestCase):
         self.assertEqual(read.target, "om_outgoing")
         for entity in (("other", -1, False), ("bad/id", 4, True), ("card", True, True), ("card", 1, "on")):
             with self.assertRaises(ValueError):
-                replace(self.write, entity=entity).stamp
+                _ = replace(self.write, entity=entity).stamp
         with self.assertRaises(ValueError):
-            replace(self.write, target="").stamp
+            _ = replace(self.write, target="").stamp
