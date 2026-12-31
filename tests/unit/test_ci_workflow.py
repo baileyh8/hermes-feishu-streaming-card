@@ -1,10 +1,9 @@
 from __future__ import annotations
 
-from pathlib import Path
 import re
+from pathlib import Path
 
 import yaml
-
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -248,6 +247,62 @@ def test_release_write_permission_is_scoped_to_package_job():
     assert "permissions:\n  contents: read" in prefix
     assert "contents: write" not in prefix
     assert "permissions:\n      contents: write" in package
+
+
+def test_native_plugin_gate_runs_on_pr_and_exact_release_commit():
+    workflow = yaml.safe_load((ROOT / ".github/workflows/tests.yml").read_text())
+    jobs = workflow["jobs"]
+    job = jobs["native-plugin"]
+    assert "if" not in job and not job.get("continue-on-error")
+    assert workflow["permissions"] == {"contents": "read"}
+    assert "permissions" not in job
+    checkout = job["steps"][0]["with"]
+    assert checkout["ref"] == "${{ inputs.checkout_ref || github.sha }}"
+    assert checkout["fetch-depth"] == 0  # Build reads the pinned v5.0.42 Git object.
+    assert checkout["persist-credentials"] is False
+    assert any("actions/setup-python@" in s.get("uses", "") and
+               s["with"]["python-version"] == "3.12" for s in job["steps"])
+    commands = "\n".join(step.get("run", "") for step in job["steps"])
+    assert "cd plugins/hfc6 && python -B -S -m unittest discover -s tests" in commands
+    assert "pyproject.toml" in commands
+    assert commands.index("unittest discover") < commands.index("package.py build")
+    gate = jobs["pytest"]
+    assert "native-plugin" in gate["needs"]
+    assert any(step.get("env", {}).get("NATIVE_PLUGIN_RESULT") == "${{ needs.native-plugin.result }}"
+               and 'test "$NATIVE_PLUGIN_RESULT" = success' in step.get("run", "")
+               for step in gate["steps"])
+
+
+def test_native_plugin_release_verifies_the_same_pinned_inputs_and_uploads_only_expected_files():
+    tests = yaml.safe_load((ROOT / ".github/workflows/tests.yml").read_text())["jobs"]
+    release = yaml.safe_load((ROOT / ".github/workflows/release-assets.yml").read_text())["jobs"]
+    package = release["package"]
+    assert package["needs"] == ["resolve-release", "release-gate"]
+    for job in (tests["native-plugin"], package):
+        pin = job["env"]["HFC_FEISHU_COMMIT"]
+        assert pin == "476032dffe67297f35f9fed6e2e9ab001b71d1fd"
+        commands = "\n".join(step.get("run", "") for step in job["steps"])
+        assert "https://github.com/NousResearch/hermes-official-plugins.git" in commands
+        assert 'fetch --no-tags --depth=1' in commands
+        assert 'rev-parse HEAD)" = "$HFC_FEISHU_COMMIT"' in commands
+        for mode in ("build", "validate"):
+            step = next(s for s in job["steps"] if f"package.py {mode}" in s.get("run", ""))
+            assert f'python -B -S plugins/hfc6/package.py {mode} --tag "$RELEASE_TAG"' in step["run"]
+            assert '--feishu "$RUNNER_TEMP/official/feishu"' in step["run"]
+            assert '--output "$RUNNER_TEMP/hfc6-dist"' in step["run"]
+            if job is package:
+                assert step["env"]["RELEASE_TAG"] == "${{ needs.resolve-release.outputs.tag }}"
+        assert commands.index("hermes-official-plugins.git") < commands.index("package.py build")
+        assert commands.index("package.py build") < commands.index("package.py validate")
+    sequence = "\n".join(step.get("run", "") for step in package["steps"])
+    assert sequence.index("package.py build") < sequence.rindex("scripts/verify_release.py")
+    assert sequence.rindex("scripts/verify_release.py") < sequence.index("package.py validate")
+    assert sequence.index("package.py validate") < sequence.index("gh release upload")
+    upload = package["steps"][-1]["run"]
+    assert 'plugin="$RUNNER_TEMP/hfc6-dist/hfc-feishu-$RELEASE_TAG.zip"' in upload
+    assert 'assets=(dist/* "$plugin" "$plugin.sha256")' in upload
+    for action in ("upload", "create"):
+        assert 'gh release ' + action + ' "$RELEASE_TAG" "${assets[@]}"' in upload
 
 
 def test_reusable_ci_checks_out_requested_ref_in_every_job():
@@ -560,7 +615,12 @@ def test_archive_safety_gate_preserves_real_platform_and_root_coverage():
     jobs = yaml.safe_load((ROOT / '.github/workflows/tests.yml').read_text())['jobs']
     job = jobs['release-archive-safety']
     assert job['timeout-minutes'] == 25
-    assert job['strategy']['matrix']['os'] == ['ubuntu-latest', 'macos-latest']
+    assert job['strategy']['matrix']['os'] == "${{ fromJSON(needs.plan.outputs.archive_os) }}"
+    select = next(s for s in jobs["plan"]["steps"] if s.get("id") == "macos")
+    assert 'archive_os=["ubuntu-latest","macos-latest"]' in select["run"]
+    assert 'archive_os=["ubuntu-latest"]' in select["run"]
+    assert 'github.actor == github.repository_owner' in select["env"]["OWNER"]
+    assert 'github.event.pull_request.head.repo.full_name == github.repository' in select["env"]["SAME_REPO"]
     step = next(step for step in job['steps'] if step.get('name') == 'Verify actual archive construction and extraction')
     assert step['env']['HFC_ARCHIVE_ROOT_TEST'] == "${{ runner.os == 'Linux' && '1' || '0' }}"
     assert 'tests/unit/test_release_archives.py' in step['run']

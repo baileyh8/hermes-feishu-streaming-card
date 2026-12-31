@@ -35,7 +35,7 @@
    - `README-install.md`
    - 必要时 `install.sh` / `install.ps1`
 4. 真实 Feishu 验收
-   - 按 [真实飞书验收清单](feishu-acceptance.md) 选择相关 smoke。
+   - 按 [真实飞书验收清单](feishu-acceptance.md) 选择相关 smoke。视觉与交互只验收桌面端，macOS、Windows、Linux 任一端通过即可。Android 和 iOS 不作为发布条件。
 
 V4.1.0 还必须完成：card → native → card、native 工具/命令/notice、`/hfc` 卡片、7 表格 compact、fenced fake table、>28,000 byte terminal handoff；strict Hermes upgrade simulation 必须证明 notify、safe repair、`sidecar.restart_required`、不自动重启 Gateway与后续 `runtime.hello` ready。Linux 覆盖四种 `service.manager`，Docker Compose 使用普通非 privileged 容器且不运行 systemd。未完成的真实环境项必须明确写“未验证”，不能由单元测试代替。
 
@@ -49,12 +49,12 @@ git diff --check
 发布候选 PR 与 tag gate 还必须等待以下仓库门禁全部通过。普通 PR 按[CI 回归分级](regression-ci.md)选择范围；聚焦结果不能替代发布的完整矩阵：
 
 - Ubuntu 上 Python 3.9、3.10、3.11、3.12、3.13、3.14 全量 pytest；SDK 专项通过不能代替对应解释器的完整运行回归。
-- macOS 3.12 全量 pytest；Windows 3.12 固定 portable runtime/server 套件。
+- macOS 3.12 全量 pytest，可通过[本机 Mac](regression-ci.md#在本机运行-macos-ci)提交精确 SHA 的 10 片完整回归与 3.9 解压证据，GitHub 继续复核。Windows 3.12 固定 portable runtime/server 套件。
 - Windows PowerShell installer 与 manifestless/portable migration 契约；POSIX-only 安全事务、mode bit、systemd 与 bash 测试由 Ubuntu/macOS 门禁承担。
 - Feishu SDK compatibility、PowerShell installer 与 Docker Compose runtime smoke。
 - CodeQL Python analysis。
 
-完整 pytest 和上游兼容矩阵按用例耗时并行：Linux 十二片、上游十二片，macOS 十片，保留全部测试与既有 required check 名称。结果核对任务确认每个用例完成一次，并核对实际 commit；缺片或混入其他提交的报告会阻断。单轮 CI 目标为 20 分钟内，以 GitHub 实测为准。
+完整 pytest 和上游兼容矩阵按用例耗时并行：Linux 十二片、上游十六片，macOS 十片，保留全部测试与既有 required check 名称。结果核对任务确认每个用例完成一次，并核对实际 commit；缺片或混入其他提交的报告会阻断。单轮 CI 目标为 20 分钟内，以 GitHub 实测为准。
 
 本地先完成失败复现和受影响的聚焦检查。同一精确提交已有完整 CI 证据时，不强制再跑一套重复的本地全量；真实平台、普通安装包与公开安装验收仍独立执行。
 
@@ -82,16 +82,20 @@ main 应启用 PR-only branch protection，并要求 tests 与 CodeQL 的实际 
 
 如果 tag push 触发 `.github/workflows/release-assets.yml`，workflow 会创建 release 并上传：
 
+- `hfc-feishu-vX.Y.Z.zip`（从 v6.0.0 起，原生目录插件）
 - `hermes-feishu-card-vX.Y.Z-macos.tar.gz`
 - `hermes-feishu-card-vX.Y.Z-linux.tar.gz`
 - `hermes-feishu-card-vX.Y.Z-windows.zip`
 - `hermes-feishu-card-vX.Y.Z-checksums.txt`
+- `hfc-feishu-vX.Y.Z.zip.sha256`
+
+v6.1.0 的[原生插件](../hfc6.md)与三个系统的 [sidecar 兼容安装包](../../README-install.md)分别验收。核对插件目录、版本与校验和，在隔离的 Hermes 1.0.4 和 1.1.2 环境验证同一 ZIP 的切换和回退。版本用于复现实测，不写入插件准入条件。以下九文件布局仅适用于三个兼容安装包。
 
 自 v5.0.6 起，每个平台资产必须仅含一个与资产名匹配的顶层目录，例如 `hermes-feishu-card-v5.0.6-linux/`；macOS 与 Windows 分别使用 `macos` 和 `windows`。目录内仍是九个发行文件。tar uid/gid 归一为 0，目录和 shell 安装器为 0755，其余普通文件为 0644；ZIP 使用相同目录和 mode 约定。禁止 `.` / 绝对或上级路径、链接、特殊文件与重复条目。构建和验收复用共享脚本，不再通过 `tar ... .` 打包解压目标目录本身。
 
 发行前核验 Linux GNU tar 非 root/root 和 macOS 的实际解压，分别在独占 scratch 内设 0700/1777 目标，检查 inode/uid/gid/mode、哨兵、文件字节与 executable mode；旧布局负向控制须能抓到改写。root 检查只在核验归属的 CI 专属树内运行，不操作共享 `/tmp`。公开下载后复核 checksums、完整清单和实际解压元数据，不能只看归档文件字节。
 
-用户解压后须先 `cd hermes-feishu-card-vX.Y.Z-<platform>` 再调用安装器。同步 README-install、双语 README 与发行说明，明确旧 flat 布局到新目录的变化。保留已发表的 v5.0.5 及之前 tag/资产，不替换旧文件。发布 workflow 先保持 draft，精确 tag 门禁、资产及普通包验收完成后再公开；待验不能提前写为通过。
+用户解压兼容安装包后须先 `cd hermes-feishu-card-vX.Y.Z-<platform>` 再调用安装器。同步 README-install、双语 README 与发行说明，明确旧 flat 布局到新目录的变化。保留已发表的 v5.0.5 及之前 tag/资产，不替换旧文件。发布 workflow 先保持 draft，精确 tag 门禁、资产及普通包验收完成后再公开；待验不能提前写为通过。
 
 随后用自定义 notes 覆盖自动 body：
 

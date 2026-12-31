@@ -1,5 +1,46 @@
 # Hermes Feishu Streaming Card — 主线任务清单
 
+## V6.1.0
+
+新装和升级推荐 V6 原生插件。V5 仅为已有环境保留兼容支持，后续功能和版本更新只在 V6 发布。
+
+- [x] 原生插件支持分群路由、V5 配置预览、多选自填和附件回执。
+- [x] 提问后继续统计本轮用量。审批卡保留完整操作，拒绝后的回复标明选择。
+- [x] 长答可分卡阅读。仅在确认下一张消息的位置后提供跳转。
+
+[版本说明](docs/release-notes-v6.1.0.md) · [配置示例](docs/plans/hfc-6.1.0.md)
+
+## V6.0.1
+
+- [x] 原生插件按接口判断兼容性。Hermes 1.0.4 和 1.1.2 共用一个 ZIP。
+- [x] 文件写入审批保留预览和可审批人范围。无法完整呈现时沿用官方卡片。
+- [x] 隔离验证使用所选 Hermes 仓库的实际提交，可用 `--hermes-commit` 指定提交复测。
+
+[版本说明](docs/release-notes-v6.0.1.md) · [V6.1 迁移计划](docs/plans/2026-12-30-v5-to-v6.md)
+
+## V6.0.0
+
+[版本说明](docs/release-notes-v6.0.0.md) · [原生插件安装与回退](docs/hfc6.md)
+
+- [x] 在隔离的 Hermes 1.0.4 环境里切换官方飞书插件 2.1.5 与 `hfc-feishu`，核对原会话、单一连接、审批续答、交错消息归属和终稿重试。
+- [x] 用开发版在 Mac 飞书单人测试群实测审批允许与拒绝。接入真实模型，核对柔雾卡的实时思考、两次同名工具调用、窄栏换行和低于 1% 的上下文占比。
+- [ ] 用两名真实用户在同一话题交错提问，核对归属与审批权限。
+- [ ] 验证已有 V5 补丁的安装如何迁移和回退，逐项核对复杂表单、超长回复续卡、消息导航和订阅额度。未核对的场景继续使用兼容路径。
+
+## V5.0.42
+
+- fix(card): notice 卡片不再在副标题重复「已完成」 ([#570](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/570))
+- docs: 补充从 fork 提交 PR 时 focused 预检的基准选择 ([#573](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/573))
+- fix(render): 保留 Markdown 表格末列的转义竖线 ([#580](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/580))
+- fix(card): cron 投递卡片不再渲染 Header ([#584](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/584))
+- fix(render): 避免生成的表格列名与原表头冲突 ([#585](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/585))
+
+
+## V5.0.41
+
+- Fix missing Feishu DM cards on Hermes v1.0.8. Bind the event to the same admission across both frames. A single-profile macOS test with Feishu plugin 2.1.3 returned one completed card and no duplicate text. The reporter’s dual-profile WSL2 deployment has not been retested. Diagnosis and initial fix by ywarmy in [#601](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/601) ([#603](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/603))
+
+
 ## V5.0.40
 
 - This compatibility fix makes the Python 3.14 hook check ignore the CO_METHOD and CO_HAS_DOCSTRING code flags to address the observed risk of unfinished cards and duplicate plain-text replies, while reporter-site resolution remains unconfirmed. ([#594](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/594))

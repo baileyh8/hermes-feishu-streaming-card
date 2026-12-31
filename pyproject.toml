@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "hermes-feishu-streaming-card"
-version = "5.0.40"
+version = "6.1.0"
 description = "Hermes Gateway Feishu streaming card sidecar plugin"
 readme = "README.md"
 requires-python = ">=3.9"
@@ -66,6 +66,7 @@ include = ["hermes_feishu_card*"]
 [tool.ruff]
 target-version = "py39"
 include = [
+  "plugins/hfc6/**/*.py",
   "hermes_feishu_card/cli_reports.py",
   "hermes_feishu_card/card_view.py",
   "hermes_feishu_card/approval_rule_hints.py",

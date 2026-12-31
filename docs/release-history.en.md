@@ -4,6 +4,13 @@
 
 | Version | Highlights |
 |---|---|
+| [v6.1.0](release-notes-v6.1.0.md#english-summary) | Multi-select follow-ups, continuation links, attachment receipts and chat routing. |
+| [v6.0.1](release-notes-v6.0.1.md) | API checks and guarded file previews. |
+| [v6.0.0](release-notes-v6.0.0.md#english-summary) | [Native Feishu plugin](hfc6.en.md), Mist cards and sidecar compatibility installers. CI test selection fix [#614](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/614) |
+| [v5.0.42](release-notes-v5.0.42.en.md) | [#570](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/570) · [#573](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/573) · [#580](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/580) · [#584](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/584) · [#585](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/585) |
+| [v5.0.32](release-notes-v5.0.32.en.md) | Background tasks suppress the native reply only after confirmed card delivery. Hermes can still send the answer if the card write fails. |
+| [v5.0.41](release-notes-v5.0.41.en.md) | [#603](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/603) |
+| [v5.0.31](release-notes-v5.0.31.en.md) | Hermes v0.23.4 compatibility (schema 54 / `Persistence`), streamed interim-commentary deduplication, and macOS CI fixture-git fix |
 | [v5.0.40](release-notes-v5.0.40.en.md) | [#594](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/594) · [#598](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/598) |
 | [v5.0.30](release-notes-v5.0.30.en.md) | Fixes misclassified Feishu replies, continuation cards across turns, and PM management CLI recovery on macOS/Linux |
 | [v5.0.39](release-notes-v5.0.39.en.md) | [#590](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/590) |

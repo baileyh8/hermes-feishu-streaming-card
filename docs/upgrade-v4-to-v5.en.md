@@ -1,8 +1,10 @@
-# Upgrade from V4.x to V5
+# Upgrade from V4.x or V5 to HFC 6.0 compatibility mode
 
 [中文](upgrade-v4-to-v5.md) · [Back to README](../README.en.md)
 
-This guide targets existing HFC installations and pins `v5.0.40`. Run the commands after the tag is published. Keep your existing Hermes installation and Feishu bot. An in-place update requires the actual source, capabilities and installation provenance to pass installer checks, including for manually modified installations. [GitHub Releases](https://github.com/baileyh8/hermes-feishu-streaming-card/releases)
+These instructions keep your existing sidecar and pin `v6.1.0`. To switch to the native directory plugin without patching Hermes source, skip these commands and follow the [plugin guide](hfc6.en.md).
+
+Run the commands after the tag is published. Keep your existing Hermes installation and Feishu bot. An in-place update requires the actual source, capabilities and installation provenance to pass installer checks, including for manually modified installations. [GitHub Releases](https://github.com/baileyh8/hermes-feishu-streaming-card/releases)
 
 ## Identify the current installation
 
@@ -17,7 +19,7 @@ hermes-feishu-card doctor --config /path/to/config.yaml --hermes-dir /path/to/he
 
 Back up the selected configuration, credentials, version record and installer manifests/backups. Keep credential backups private and outside Git. Preserve Hermes sessions, user data and container volumes.
 
-## Stop old services and install V5
+## Stop old services and install the compatibility package
 
 Wait for active tasks and segmented replies to finish. Stop Gateway and Desktop through their existing managers, then stop the sidecar. Use the existing systemd setup on Linux, prevent a macOS LaunchAgent from respawning a second instance, and use the original container orchestration for Docker. Use one Gateway per bot.
 
@@ -37,7 +39,7 @@ Replace all three paths with your existing installation paths. For split HOME, a
 export HERMES_DIR="$HOME/.hermes/hermes-agent"
 export HFC_CONFIG="$HOME/.hermes/config.yaml"
 export HFC_ENV_FILE="$HOME/.hermes/.env"
-curl -fsSL https://raw.githubusercontent.com/baileyh8/hermes-feishu-streaming-card/v5.0.40/install.sh | bash -s -- --version v5.0.40 --config "$HFC_CONFIG" --env-file "$HFC_ENV_FILE"
+curl -fsSL https://raw.githubusercontent.com/baileyh8/hermes-feishu-streaming-card/v6.1.0/install.sh | bash -s -- --version v6.1.0 --config "$HFC_CONFIG" --env-file "$HFC_ENV_FILE"
 ```
 
 Keep the same `--profile-id` when upgrading a profile-specific installation. Do not switch configuration or credentials files just to upgrade.
@@ -52,16 +54,16 @@ Reuse the existing paths and set `$env:HERMES_HOME` first if the installation us
 $env:HERMES_DIR = Join-Path $HOME ".hermes/hermes-agent"
 $HfcConfig = Join-Path $HOME ".hermes/config.yaml"
 $HfcEnvFile = Join-Path $HOME ".hermes/.env"
-$HfcInstaller = Join-Path $env:TEMP "hfc-install-v5.0.40.ps1"
-Invoke-WebRequest "https://raw.githubusercontent.com/baileyh8/hermes-feishu-streaming-card/v5.0.40/install.ps1" -OutFile $HfcInstaller
-& $HfcInstaller -Version v5.0.40 -Config $HfcConfig -EnvFile $HfcEnvFile
+$HfcInstaller = Join-Path $env:TEMP "hfc-install-v6.1.0.ps1"
+Invoke-WebRequest "https://raw.githubusercontent.com/baileyh8/hermes-feishu-streaming-card/v6.1.0/install.ps1" -OutFile $HfcInstaller
+& $HfcInstaller -Version v6.1.0 -Config $HfcConfig -EnvFile $HfcEnvFile
 ```
 
 Retain `-ProfileId` where applicable. No machine-wide execution-policy change is required; follow your existing local administration procedure if policy blocks execution.
 
 ### Docker / NAS
 
-Pin `HFC_VERSION=v5.0.40` in your existing image build or container installation flow. Keep `HERMES_DIR`, `HFC_CONFIG`, `HFC_ENV_FILE`, HOME and persistent volumes unchanged. Run `install-docker.sh` as described in the [installation guide](../README-install.md), then rebuild/restart through the existing orchestrator. Do not copy host paths into a container or delete volumes to remove an old installation. The [Compose example](../docker-compose.example.yml) is a reference topology, not an official image or a replacement for your configuration.
+Pin `HFC_VERSION=v6.1.0` in your existing image build or container installation flow. Keep `HERMES_DIR`, `HFC_CONFIG`, `HFC_ENV_FILE`, HOME and persistent volumes unchanged. Run `install-docker.sh` as described in the [installation guide](../README-install.md), then rebuild/restart through the existing orchestrator. Do not copy host paths into a container or delete volumes to remove an old installation. The [Compose example](../docker-compose.example.yml) is a reference topology, not an official image or a replacement for your configuration.
 
 ### When installation is refused
 
@@ -73,7 +75,7 @@ If diagnostics require restoring an old hook revision, follow the official `rest
 | --- | --- |
 | App credentials and chat/profile/bot routing | Reuse existing values; do not overwrite them with a complete example |
 | `classic`, `focused`, `detailed` | Not automatically changed to `task` |
-| Existing `task` preset | V5 expands the process panel by default; set `timeline_expanded: false` to keep it collapsed |
+| Existing `task` preset | The process panel still opens by default as in V5. Set `timeline_expanded: false` to keep it collapsed |
 | Explicit display fields | Still override presets at the same scope; old switches may override a newly selected preset |
 | Native tables | Remain opt-in; `native_tables: false` by default |
 | Existing messages | Not immediately redrawn when configuration changes; verify a new task after restart |
@@ -91,7 +93,7 @@ Inspect effective values and sources before adjusting explicit profile/bot overr
 ```bash
 hermes-feishu-card card-config --config /path/to/config.yaml
 hermes-feishu-card card-config --config /path/to/config.yaml --minimal-yaml
-hermes-feishu-card card-config --config /path/to/config.yaml --preview-dir ./hfc-v5-preview
+hermes-feishu-card card-config --config /path/to/config.yaml --preview-dir ./hfc-v6-preview
 ```
 
 These commands do not write configuration or restart services. Minimal YAML contains reading fields for the selected scope, not a replacement for the complete configuration. Use a new output directory for previews. See [reading presets](wiki/reading-presets.md).
@@ -106,12 +108,12 @@ hermes-feishu-card doctor --config /path/to/config.yaml --hermes-dir /path/to/he
 hermes-feishu-card card-config --config /path/to/config.yaml --running
 ```
 
-Verify the loaded V5 version, readiness and expected loaded/next-load differences. If runtime identity cannot be verified, `--running` reports unavailable rather than presenting file values as loaded state.
+Verify that `v6.1.0` is loaded, then check readiness and expected loaded/next-load differences. If runtime identity cannot be verified, `--running` reports unavailable rather than presenting file values as loaded state.
 
 Send a normal message in a test conversation and check streaming, the final answer and footer. Then check a familiar low-risk approval or clarification. A continuation link appears only after successful delivery with a verified destination; its absence alone does not prove lost content. Do not select “Always allow” merely to shorten verification.
 
 ## Roll back
 
-Stop new tasks and shut down the relevant processes through the original managers. Use the current V5 official `restore` procedure to restore managed Hermes files. Reinstall the V4.x tag recorded before the upgrade with the same directories, configuration and credentials. Restore configuration from your private backup if needed, not from the repository example. Preserve sessions and user data. Restart and repeat status, doctor and real-message checks.
+Stop new tasks and shut down the relevant processes through the original managers. Use the current compatibility package's `restore` procedure to restore managed Hermes files. Reinstall the tag recorded before the upgrade with the same directories, configuration and credentials. Restore configuration from your private backup if needed, not from the repository example. Preserve sessions and user data. Restart and repeat status, doctor and real-message checks.
 
 `restore` restores managed files; it does not downgrade the Python package, restore every configuration or roll back Hermes itself. If Hermes source also changed, follow the actual compatibility diagnostics instead of forcing old backups onto it. See [installer safety](installer-safety.en.md).

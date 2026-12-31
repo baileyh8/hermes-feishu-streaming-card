@@ -78,6 +78,8 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    env:
+      HFC_FEISHU_COMMIT: 476032dffe67297f35f9fed6e2e9ab001b71d1fd
 
     steps:
       - name: Checkout tested release commit
@@ -85,6 +87,10 @@ jobs:
         with:
           ref: ${{ needs.resolve-release.outputs.commit }}
           fetch-depth: 0
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
 
       - name: Reverify immutable release input
         shell: bash
@@ -102,6 +108,17 @@ jobs:
             --expected-commit "$RELEASE_COMMIT" \
             --require-main-ancestor
 
+      - name: Fetch pinned official Feishu 2.1.5 sources
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/official"
+          git -C "$RUNNER_TEMP/official" init -q
+          git -C "$RUNNER_TEMP/official" fetch --no-tags --depth=1 \
+            https://github.com/NousResearch/hermes-official-plugins.git "$HFC_FEISHU_COMMIT"
+          git -C "$RUNNER_TEMP/official" checkout --detach FETCH_HEAD
+          test "$(git -C "$RUNNER_TEMP/official" rev-parse HEAD)" = "$HFC_FEISHU_COMMIT"
+
       - name: Build install packages
         shell: bash
         env:
@@ -109,6 +126,8 @@ jobs:
         run: |
           set -euo pipefail
           python scripts/release_archives.py build --tag "$RELEASE_TAG" --output dist
+          python -B -S plugins/hfc6/package.py build --tag "$RELEASE_TAG" \
+            --feishu "$RUNNER_TEMP/official/feishu" --output "$RUNNER_TEMP/hfc6-dist"
 
       - name: Reverify tag immediately before upload
         shell: bash
@@ -129,7 +148,12 @@ jobs:
       - name: Validate actual assets immediately before upload
         env:
           RELEASE_TAG: ${{ needs.resolve-release.outputs.tag }}
-        run: python scripts/release_archives.py validate --tag "$RELEASE_TAG" --output dist
+        shell: bash
+        run: |
+          set -euo pipefail
+          python scripts/release_archives.py validate --tag "$RELEASE_TAG" --output dist
+          python -B -S plugins/hfc6/package.py validate --tag "$RELEASE_TAG" \
+            --feishu "$RUNNER_TEMP/official/feishu" --output "$RUNNER_TEMP/hfc6-dist"
 
       - name: Upload release assets
         env:
@@ -138,9 +162,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          plugin="$RUNNER_TEMP/hfc6-dist/hfc-feishu-$RELEASE_TAG.zip"
+          assets=(dist/* "$plugin" "$plugin.sha256")
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
-            gh release upload "$RELEASE_TAG" dist/* --clobber
+            gh release upload "$RELEASE_TAG" "${assets[@]}" --clobber
           else
-            gh release create "$RELEASE_TAG" dist/* \
+            gh release create "$RELEASE_TAG" "${assets[@]}" \
               --title "$RELEASE_TAG" --generate-notes --draft
           fi

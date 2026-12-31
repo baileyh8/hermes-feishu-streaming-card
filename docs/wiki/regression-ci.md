@@ -24,7 +24,7 @@
 
 每个 Linux 版本分成十二片，由三个独立 runner 各运行四个 pytest 进程；macOS 分为十片，五个 runner 各运行两个进程。各进程使用独立 Git clone、HOME、HFC state、TMPDIR 和 pytest basetemp；安装测试构建 wheel、写源码和元数据时不会竞争同一个 checkout。只借用 CI 准备的只读固定源码、普通 wheel 和用于创建独立环境的 Python。上游 worker 在自己的私有目录新建 venv，以 `--no-index --no-deps` 安装同一 wheel，不复制旧 prefix 的 launchers，也不写回借用环境。`--system-site-packages` 复用 setup-python base 中已安装的测试依赖；它不继承任意外层 venv 的独有依赖。
 
-Hermes 3.12/3.13 兼容矩阵各拆十二片，由三个 runner 各运行四个进程。公开仓库的 Ubuntu runner 有 4 核、macOS arm64 有 3 核，硬件基准见[官方资源规格](https://docs.github.com/en/actions/reference/runners/github-hosted-runners#standard-github-hosted-runners-for-public-repositories)；macOS 每台限制两个测试进程，为重复源码解析和安装测试留出 CPU 余量，不增加付费 runner。原来的逐源码安装恢复、官方 plugin 启用/配置字节、loader、rate 与 PM generation 检查分别进入用例集合，不再在单个进程中依次等待。固定上游 SHA、摘要校验、普通 wheel 和真实子进程边界保留。
+Hermes 上游兼容矩阵在 Python 3.12 和 3.13 上各拆十六片，由四个 runner 各运行四个进程。公开仓库的 Ubuntu runner 有 4 核、macOS arm64 有 3 核，硬件基准见[官方资源规格](https://docs.github.com/en/actions/reference/runners/github-hosted-runners#standard-github-hosted-runners-for-public-repositories)；macOS 每台限制两个测试进程，为重复源码解析和安装测试留出 CPU 余量，不增加付费 runner。原来的逐源码安装恢复、官方 plugin 启用/配置字节、loader、rate 与 PM generation 检查分别进入用例集合，不再在单个进程中依次等待。固定上游 SHA、摘要校验、普通 wheel 和真实子进程边界保留。
 
 上游源码清单由 `tools/upstream_fixtures.json` 保留历史路径与完整 commit，并追加独立的 v0.23.1 固定来源。每个 runner 通过 `tools/ci_prepare_upstream.py` 一次批量 fetch 到新建的私有 bare Git store，再创建原路径的 detached worktree；逐项核对 HEAD、工作区、共同 Git 目录及干净状态。固定标签 fixture 仍单独核验。整个步骤要求独占 workspace，未知既有目标或缓存、链接及无法检查的元数据会在写入前拒绝；失败保留本次现场，不删除未知目录。
 
@@ -75,3 +75,39 @@ worker 在独立 `.progress` 文件原子记录当前 node、顺序、剩余数�
 在未参与校准的 v5.0.27 Python 3.12 样本上，用同一组实测用例时间回放，最长片从 1,091 秒降至 968 秒。v5.0.29 的 Python 3.13 样本从 912 秒降至 651 秒。这些结果仅计 JUnit 用例耗时，实际排队、安装和整轮耗时仍看新提交的 CI。失败或取消的 job 若能进入上传步骤，会另存按 attempt 命名的诊断工件，保留七天。后续重跑可更新用于汇总门禁的报告，同时保留已上传的失败现场。
 
 [校准样本 v5.0.28](https://github.com/baileyh8/hermes-feishu-streaming-card/actions/runs/45123987985) · [校准与跨版本验证样本 v5.0.29](https://github.com/baileyh8/hermes-feishu-streaming-card/actions/runs/45170086910) · [独立验证样本 v5.0.27](https://github.com/baileyh8/hermes-feishu-streaming-card/actions/runs/44889901551)
+
+### v6.0.0 上游兼容任务超时
+
+[候选回归 52680444166](https://github.com/baileyh8/hermes-feishu-streaming-card/actions/runs/52680444166) 中，Python 3.12 的同一组任务三次触及 25 分钟上限。第二次中断时，第 5 片正在执行最后一项 Hermes 1.0.1 旧清单检查。它没有耗时记录，分配时只计了 0.05 秒。[上次主线](https://github.com/baileyh8/hermes-feishu-streaming-card/actions/runs/52512873246)中该用例实际用时约 272 秒。
+
+本次从首轮 Python 3.13 全部十二片的 JUnit 取数。598 个用例中 329 个缺少记录，为其中成功执行且耗时至少一秒的 68 个用例补入实测值。保留已有权重，跳过和取消的结果不参与校准。提交、用例集和报告摘要见 [ci_durations.json](../../tools/ci_durations.json) 的 `v600_upstream_calibration`。
+
+每个 Python 版本增加一个 runner，仍保持每台四个隔离进程和 25 分钟上限。汇总时核对十六份报告、提交、解释器、平台和完整用例集合，每例只准完成一次。用本轮已完成的 Python 3.12 分片和上次相同用例集合的缺片做耗时回放，最慢分片从约 1,314 秒降至 877 秒。回放不计排队、依赖准备和报告上传，发布以新提交的完整实跑为准。
+
+## 在本机运行 macOS CI
+
+仓库所有者在同仓库的完整回归中可以选择本机 Mac。提交消息最后单独留一段 `HFC-macOS: local`。PR 取源分支最后一次提交的标记，合并时也要在合并提交保留这一行。其他提交、外部 PR 和日常聚焦回归沿用托管流程。Linux、Windows、上游兼容和 CodeQL 的运行方式不变。
+
+GitHub Actions 保留必需的 `pytest-macos` 检查。先从 plan 摘要确认实际检出的 SHA。PR 要取 `refs/pull/<编号>/merge`，合并后改用精确的 main 提交。只在代码经过审阅的干净工作树运行以下命令。本机无需注册为 GitHub runner。
+
+1. 设置 `HFC_PYTHON312` 和 `HFC_PYTHON39`，分别指向装有 test 依赖的 Python 3.12 和装有 pytest 的 Python 3.9。将 `HFC_FIXED_TAG_SOURCE_ROOT` 指向完整、干净的 Hermes v2026.8.3 Git 夹具。
+2. 选择工作树以外的独占空目录。macOS 会继承目录属组，脚本仅对本次新建的子目录设置当前用户的主组。下例从仓库根目录运行。
+
+```bash
+set -eu
+work=$(mktemp -d /private/tmp/hfc-mac.XXXXXXXX)
+sha=$(git rev-parse HEAD)
+bash scripts/test_macos_local.sh "$work/run"
+"$HFC_PYTHON312" -m tools.ci_local_macos check "$work/run/results/receipt.json"
+```
+
+3. 核对 10 片完整并集、4 个解压场景和提交号。保留本机完整记录。只将 `receipt.json` 作为 Git note 推送到对应提交的专用引用。它只含摘要、已散列的用例标识与已通过的解压场景，不上传日志、原始用例名、本地路径和系统用户信息。
+
+```bash
+test "$(git rev-parse HEAD)" = "$sha"
+ref="refs/notes/hfc-macos/$sha"
+git notes --ref="$ref" add -F "$work/run/results/receipt.json" "$sha"
+git push origin "$ref:$ref"
+```
+
+只有具备仓库写权限的维护者可以推送验收记录。GitHub 从本仓库读取对应引用，复核精确提交、平台、Python 版本、完整集合与解压场景。缺片、重复、失败、提交不符或两小时内未收到记录都会阻断。合并提交要重新跑，标签指向同一个已验证提交时复核该提交的记录。若 GitHub 等待超时，本地完成后重跑失败的检查即可。

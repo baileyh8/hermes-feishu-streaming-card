@@ -642,9 +642,25 @@ def _on_stack(code: CodeType | None) -> bool:
 def _claim_frame(ingress: ModuleType) -> dict[str, Any] | None:
     frame = inspect.currentframe()
     try:
+        claimed_code = getattr(
+            getattr(ingress, "_execute_claimed", None), "__code__", None
+        )
         while frame is not None:
-            if frame.f_code is ingress.execute_admission.__code__:
+            code = frame.f_code
+            if code is ingress.execute_admission.__code__:
                 return dict(frame.f_locals)
+            if claimed_code is not None and code is claimed_code:
+                caller = frame.f_back
+                if caller is None or caller.f_code is not ingress.execute_admission.__code__:
+                    return None
+                if any(
+                    frame.f_locals.get(name) is not caller.f_locals.get(name)
+                    for name in ("authority", "ref", "row")
+                ):
+                    return None
+                claim = dict(caller.f_locals)
+                claim["event"] = frame.f_locals.get("event")
+                return claim
             frame = frame.f_back
     finally:
         del frame

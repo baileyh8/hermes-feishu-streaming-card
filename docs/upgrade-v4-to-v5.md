@@ -1,8 +1,10 @@
-# 从 V4.x 升级到 V5
+# 从 V4.x 或 V5 升级到 HFC 6.0 兼容模式
 
 [English](upgrade-v4-to-v5.en.md) · [返回 README](../README.md)
 
-适用于已经安装 HFC 的用户。等 `v5.0.40` 正式发布后再执行本文的命令。保留现有 Hermes 和飞书机器人。安装器根据实际源码、能力和安装来源检查是否可以升级，手动修改过的安装也须通过这些检查。 [GitHub Releases](https://github.com/baileyh8/hermes-feishu-streaming-card/releases)
+本文只适用于继续使用 sidecar 的用户。若要改用无需修改 Hermes 源码的目录插件，请先看[原生插件指南](hfc6.md)，跳过下面的安装命令。
+
+等 `v6.1.0` 正式发布后再执行本文的命令。保留现有 Hermes 和飞书机器人。安装器根据实际源码、能力和安装来源检查是否可以升级，手动修改过的安装也须通过这些检查。 [GitHub Releases](https://github.com/baileyh8/hermes-feishu-streaming-card/releases)
 
 ## 先确认当前安装
 
@@ -17,7 +19,7 @@ hermes-feishu-card doctor --config /path/to/config.yaml --hermes-dir /path/to/he
 
 备份选中的配置、凭据文件、现有版本记录和安装器生成的 manifest/backup。凭据备份仅放在私有目录，不提交仓库。保留 Hermes 会话、用户数据和容器持久卷。
 
-## 停止旧服务，再安装 V5
+## 停止旧服务，再安装兼容版
 
 等当前任务结束、分段回复发送完成，再通过原服务管理器停止 Gateway 与 Desktop，最后停止 sidecar。Linux 常驻服务沿用原 systemd 管理方式。macOS 要避免 LaunchAgent 自动拉起第二个实例，容器沿用原 Compose 或编排方式。同一机器人的事件只能由一个 Gateway 接收。
 
@@ -37,7 +39,7 @@ hermes-feishu-card stop --config /path/to/config.yaml --env-file /path/to/.env
 export HERMES_DIR="$HOME/.hermes/hermes-agent"
 export HFC_CONFIG="$HOME/.hermes/config.yaml"
 export HFC_ENV_FILE="$HOME/.hermes/.env"
-curl -fsSL https://raw.githubusercontent.com/baileyh8/hermes-feishu-streaming-card/v5.0.40/install.sh | bash -s -- --version v5.0.40 --config "$HFC_CONFIG" --env-file "$HFC_ENV_FILE"
+curl -fsSL https://raw.githubusercontent.com/baileyh8/hermes-feishu-streaming-card/v6.1.0/install.sh | bash -s -- --version v6.1.0 --config "$HFC_CONFIG" --env-file "$HFC_ENV_FILE"
 ```
 
 若旧安装使用特定 profile，继续传入相同的 `--profile-id`。不要为了升级改成另一份配置或凭据文件。
@@ -52,16 +54,16 @@ Hermes PM 布局请保存安装器打印的 `status` 命令。它使用绑定到
 $env:HERMES_DIR = Join-Path $HOME ".hermes/hermes-agent"
 $HfcConfig = Join-Path $HOME ".hermes/config.yaml"
 $HfcEnvFile = Join-Path $HOME ".hermes/.env"
-$HfcInstaller = Join-Path $env:TEMP "hfc-install-v5.0.40.ps1"
-Invoke-WebRequest "https://raw.githubusercontent.com/baileyh8/hermes-feishu-streaming-card/v5.0.40/install.ps1" -OutFile $HfcInstaller
-& $HfcInstaller -Version v5.0.40 -Config $HfcConfig -EnvFile $HfcEnvFile
+$HfcInstaller = Join-Path $env:TEMP "hfc-install-v6.1.0.ps1"
+Invoke-WebRequest "https://raw.githubusercontent.com/baileyh8/hermes-feishu-streaming-card/v6.1.0/install.ps1" -OutFile $HfcInstaller
+& $HfcInstaller -Version v6.1.0 -Config $HfcConfig -EnvFile $HfcEnvFile
 ```
 
 使用 profile 的安装继续传入 `-ProfileId`。不需要更改机器范围的 PowerShell 执行策略；如被策略阻止，按本机既有管理方式运行。
 
 ### Docker / NAS
 
-在原镜像构建或容器安装流程中把 `HFC_VERSION` 固定为 `v5.0.40`，继续使用容器内原有的 `HERMES_DIR`、`HFC_CONFIG`、`HFC_ENV_FILE`、HOME 和持久卷。按 [Docker 安装说明](../README-install.md)运行 `install-docker.sh`，然后通过原编排方式重建/重启服务。不要把宿主机示例路径复制进容器，也不要删除持久卷来“清理旧版”。[Compose 示例](../docker-compose.example.yml)是参考拓扑，不是可以覆盖现有配置的官方镜像。
+在原镜像构建或容器安装流程中把 `HFC_VERSION` 固定为 `v6.1.0`，继续使用容器内原有的 `HERMES_DIR`、`HFC_CONFIG`、`HFC_ENV_FILE`、HOME 和持久卷。按 [Docker 安装说明](../README-install.md)运行 `install-docker.sh`，然后通过原编排方式重建/重启服务。不要把宿主机示例路径复制进容器，也不要删除持久卷来“清理旧版”。[Compose 示例](../docker-compose.example.yml)是参考拓扑，不是可以覆盖现有配置的官方镜像。
 
 ### 安装器拒绝继续时
 
@@ -73,7 +75,7 @@ Invoke-WebRequest "https://raw.githubusercontent.com/baileyh8/hermes-feishu-stre
 | --- | --- |
 | App ID、App Secret、群聊/profile/bot 路由 | 沿用原配置；不要用完整示例覆盖 |
 | `classic`、`focused`、`detailed` | 不自动切换为 `task` |
-| 已使用 `task` | V5 的过程默认展开；要保持收起，显式设 `timeline_expanded: false` |
+| 已使用 `task` | 沿用 V5 的默认展开方式。要保持收起，显式设 `timeline_expanded: false` |
 | 同层显式显示字段 | 仍优先于预设；旧开关可能覆盖你新选的预设 |
 | 原生表格 | 仍为主动启用，默认 `native_tables: false` |
 | 已发出的卡片 | 不因修改配置立即重绘；以重启后新的任务验证 |
@@ -91,7 +93,7 @@ card:
 ```bash
 hermes-feishu-card card-config --config /path/to/config.yaml
 hermes-feishu-card card-config --config /path/to/config.yaml --minimal-yaml
-hermes-feishu-card card-config --config /path/to/config.yaml --preview-dir ./hfc-v5-preview
+hermes-feishu-card card-config --config /path/to/config.yaml --preview-dir ./hfc-v6-preview
 ```
 
 这些命令不会写配置或自动重启。`--minimal-yaml` 输出的是所选范围的阅读字段，不能拿来替换整个配置文件。预览目录需是新的输出目录。更多规则见[阅读预设](wiki/reading-presets.md)。
@@ -106,12 +108,12 @@ hermes-feishu-card doctor --config /path/to/config.yaml --hermes-dir /path/to/he
 hermes-feishu-card card-config --config /path/to/config.yaml --running
 ```
 
-确认实际加载的是 V5，readiness 正常，配置的 loaded / next-load 差异符合预期。不能确认运行身份时，`--running` 会明确不可用，不把磁盘值冒充已加载值。
+确认实际加载的是 `v6.1.0`，readiness 正常，配置的 loaded / next-load 差异符合预期。不能确认运行身份时，`--running` 会明确不可用，不把磁盘值冒充已加载值。
 
 最后在测试会话发一条普通消息，检查流式输出、最终正文和 footer；再用你熟悉的低风险审批/澄清任务检查交互。只有续答成功送达且有可靠定位时才显示“查看续答”，没有按钮不自动等于丢失结果。不要在验证中选择“始终允许”来省步骤。
 
 ## 回退
 
-先停止本轮新任务并通过原服务管理器停止相关进程。使用当前 V5 的官方 `restore` 按诊断恢复受管 Hermes 文件，再把安装版本固定回升级前记录的 V4.x tag，使用相同目录、配置和凭据重新安装。需要恢复配置时使用升级前备份，而不是仓库示例；保留会话和用户数据。最后重启并重复 `status`、`doctor` 与实际消息检查。
+先停止本轮新任务并通过原服务管理器停止相关进程。使用当前兼容版的官方 `restore` 按诊断恢复受管 Hermes 文件，再把安装版本固定回升级前记录的 tag，使用相同目录、配置和凭据重新安装。需要恢复配置时使用升级前备份，而不是仓库示例；保留会话和用户数据。最后重启并重复 `status`、`doctor` 与实际消息检查。
 
 `restore` 负责受管文件恢复，不等同于降级 Python 包、恢复全部配置或回退 Hermes 自身。若 Hermes 源码也发生了变化，先按实际兼容诊断处理，不能强行应用旧 backup。完整边界见[安装安全](installer-safety.md)。

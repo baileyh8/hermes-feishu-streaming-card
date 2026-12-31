@@ -1,10 +1,11 @@
 # Example only: this project does not publish an official Hermes Docker image.
+# Sidecar compatibility mode only. For the native plugin, see docs/hfc6.md.
 x-hfc-environment: &hfc-environment
   HERMES_DIR: /opt/hermes
   HERMES_HOME: /opt
   HFC_CONFIG: /opt/data/config.yaml
   HFC_ENV_FILE: /opt/data/.env
-  HFC_VERSION: "${HFC_VERSION:-v5.0.40}"
+  HFC_VERSION: "${HFC_VERSION:-v6.1.0}"
   HFC_NO_PROMPT: "1"
   HERMES_FEISHU_CARD_PROFILE_ID: "${HERMES_FEISHU_CARD_PROFILE_ID:-default}"
   HERMES_FEISHU_CARD_EVENT_URL: http://sidecar:8765/events

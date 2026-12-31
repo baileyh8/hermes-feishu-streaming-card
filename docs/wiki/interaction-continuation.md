@@ -62,7 +62,7 @@ V4.6.4 已发布，使 clarify 和 approval 之后的结果按聊天创建时间
 
 按钮只打开已确认的消息，不重新执行任务或批准操作。仅按钮使整卡超限时省略按钮，原文与审批范围不裁剪；旧卡更新失败不回滚新 owner。后续审批重复精简保留导航，不为导航增加检查点字段或恢复旧授权。
 
-来源：[官方发送回执模型](https://github.com/larksuite/oapi-sdk-python/blob/e321c555061b60cfbb3a3166b22c8ebc8a45fa82/lark_oapi/api/im/v1/model/create_message_response_body.py)、[官方消息 AppLink 实现](https://github.com/larksuite/cli/blob/1d26c2283915a4f8e7d03a880ed0e4fae91309a8/shortcuts/im/convert_lib/content_convert.go#L288)、[JSON 2.0 按钮](https://open.larkenterprise.com/document/feishu-cards/card-json-v2-components/interactive-components/button)。本候选采用同一回执或精确消息查询的位置构造链接的方式，但拒绝浮点、布尔或猜测位置，并在话题信息缺失时保留不导航的边界。自动化与桌面/移动端真实点击仍分别验收，尚未发布。
+来源：[官方发送回执模型](https://github.com/larksuite/oapi-sdk-python/blob/e321c555061b60cfbb3a3166b22c8ebc8a45fa82/lark_oapi/api/im/v1/model/create_message_response_body.py)、[官方消息 AppLink 实现](https://github.com/larksuite/cli/blob/1d26c2283915a4f8e7d03a880ed0e4fae91309a8/shortcuts/im/convert_lib/content_convert.go#L288)、[JSON 2.0 按钮](https://open.larkenterprise.com/document/feishu-cards/card-json-v2-components/interactive-components/button)。本候选采用同一回执或精确消息查询的位置构造链接的方式，但拒绝浮点、布尔或猜测位置，并在话题信息缺失时保留不导航的边界。分别记录自动化结果与所选桌面端的实际点击结果。
 
 ## 开发候选：旧段内容与拒绝语义
 
@@ -70,4 +70,4 @@ V4.6.4 已发布，使 clarify 和 approval 之后的结果按聊天创建时间
 
 审批拒绝与工具执行失败不同。原始审批回调必须与尚待处理的完整身份匹配，才在同一轮显示状态里记录工具拒绝/超时。对应工具结果到达时，仅将明确 `ok/error` 转成已确认的 `blocked/timeout`；未知、取消等状态保留，任意工具返回的自由文本或 JSON 不授予这种状态覆盖。该记录不决定执行或授权，同一调用重试保持相同结果，并随原轮次生命周期结束。每轮最多保留 128 条精确结果；达到上限后，无法精确归属的 `ok/error` 以“结果待核对”保守展示，不能误报执行成功，显式取消等状态不变。拒绝、超时、待核对均属于工具终态，不显示运行旋转或成功对勾。
 
-Android 验收必须同时查看旧段、审批回执和最终卡：不能仅检查最后一张而漏掉跨卡重复，也不能把绿色工具对勾当作“拒绝流程完成”。API 消息类型和客户端外观分别记录，深色旧卡外观类似原生文本不代表其实际消息类型。
+在所选桌面客户端同时查看旧段、审批回执和最终卡，检查跨卡重复。工具成功的绿色对勾不能用来表示拒绝流程已结束。API 消息类型和客户端外观分别记录，深色旧卡外观类似原生文本不代表其实际消息类型。
