@@ -1,6 +1,6 @@
 # HFC Feishu platform plugin
 
-[用户安装和回退](../../docs/hfc6.md) · [Installation and rollback](../../docs/hfc6.en.md) · [6.1.0 配置与验收范围](../../docs/plans/hfc-6.1.0.md)
+[用户安装和回退](../../docs/hfc6.md) · [Installation and rollback](../../docs/hfc6.en.md) · [6.1.0 配置与验收范围](../../docs/plans/hfc-6.1.0.md) · [6.2.0 宿主兼容性](../../docs/plans/hfc-6.2.0.md)
 
 This directory builds the `hfc-feishu` directory plugin. The root Python wheel provides the separate sidecar compatibility entry point. Never install this source tree as a plugin. It does not contain the upstream adapter or renderer until built.
 
@@ -12,13 +12,17 @@ Run from the repository root. Use a fresh output directory. Validation rebuilds 
 
 ```bash
 (cd plugins/hfc6 && python3.12 -B -S -m unittest discover -s tests)
-python3.12 -B -S plugins/hfc6/package.py build --tag v6.1.0 --feishu "$FEISHU_SOURCE" --output dist-native
-python3.12 -B -S plugins/hfc6/package.py validate --tag v6.1.0 --feishu "$FEISHU_SOURCE" --output dist-native
+python3.12 -B -S plugins/hfc6/package.py build --tag v6.2.0 --feishu "$FEISHU_SOURCE" --output dist-native
+python3.12 -B -S plugins/hfc6/package.py validate --tag v6.2.0 --feishu "$FEISHU_SOURCE" --output dist-native
 ```
 
 ## Test a provider change without a live bot
 
 The ZIP built here has no Hermes version gate. The v6.0.0 release ZIP still requires 1.0.4. The host checks in [capabilities.py](plugin/capabilities.py) bind the calls HFC needs without sending a message or resolving an approval. Missing optional events suppress their display rows. The source digests above identify the code **inside** the ZIP.
+
+[host.py](plugin/host.py) binds live terminal sends to the native event and isolates optional host calls. [receipts.py](plugin/receipts.py) stores bounded local delivery evidence. Only [recovery.py](plugin/recovery.py) reads Hermes delivery rows, for legacy recovery messages without an explicit obligation ID. A missing or ambiguous row cannot authorize card replay.
+
+The [native compatibility workflow](../../.github/workflows/hfc6-hosts.yml) resolves the latest stable release and main at run time, verifies both with extended checks, then compares the ZIP hashes. It also warns when the upstream Feishu subtree changes. Review that diff separately before changing the bundled adapter.
 
 On POSIX, select a trusted Hermes Git checkout and its own Python environment, including the Feishu SDK. The harness resolves the checkout's HEAD once. For a reproducible run, pass a full commit ID with `--hermes-commit`. Only run trusted revisions. The harness executes that code and does not sandbox a malicious checkout.
 
@@ -33,7 +37,7 @@ Run this once per host using fresh report paths. Compare the two ZIP files with 
 python3.12 -B plugins/hfc6/verify.py --hermes "$HERMES_SOURCE" --python "$HERMES_PYTHON" \
   --feishu "$FEISHU_SOURCE" --extended --mist --bundle-out "$REPORT_DIR/checked.zip" \
   > "$REPORT_DIR/host.json"
-cmp "$REPORT_DIR/checked.zip" dist-native/hfc-feishu-v6.1.0.zip
+cmp "$REPORT_DIR/checked.zip" dist-native/hfc-feishu-v6.2.0.zip
 ```
 
 The harness extracts a Git snapshot and the ZIP into temporary homes. It checks one provider per profile, conflicting entries, session continuity, actor and topic separation, approval receipts and rollback. The extended suite starts disposable Gateway processes with a local protocol peer and synthetic credentials. It checks a real child process, retries, restarts and incomplete writes. This covers neither a live Feishu account nor a real model. Check the exit status, `result` and `archive_sha256` in the report.

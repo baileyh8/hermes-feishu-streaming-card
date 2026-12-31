@@ -13,6 +13,7 @@ import time
 from typing import Callable, Iterator
 from uuid import UUID
 
+from .recovery import Claim, read_claim
 from .delivery import Owner, digest, valid_entity
 from .facts import Facts, MAX_FACT_BYTES
 
@@ -112,6 +113,7 @@ def remember(home: Path, oid: str, profile: str, write: Write) -> bool:
             if db.execute("SELECT COUNT(*) FROM receipts").fetchone()[0] >= LIMIT:
                 return False
             db.execute("INSERT INTO receipts VALUES (?,?,?,?,?,?,?,?)", (oid, now, *values))
+            _bind_attempt(db, now, owner, profile, oid)
             return True
     except (OSError, sqlite3.Error, ValueError, TypeError):
         return False
@@ -122,16 +124,20 @@ def discard_rejected(home: Path, oid: str, nonce: str) -> None:
     if os.name == "posix":
         try:
             with _receipts(home) as db:
-                db.execute("DELETE FROM receipts WHERE oid=? AND nonce=? AND target=''", (oid, nonce))
+                removed = db.execute("DELETE FROM receipts WHERE oid=? AND nonce=? AND target=''", (oid, nonce))
+                if removed.rowcount and db.execute(
+                        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='bindings'").fetchone():
+                    db.execute("DELETE FROM bindings WHERE oid=? AND message=''", (oid,))
         except (OSError, sqlite3.Error):
             pass
 
 
 def lookup(home: Path, app: str, profile: str, chat: str, thread: str,
            content: str, payload: str | Callable[[int], str | None], *, compute: Callable[[str, str, str], str],
-           started: Callable[[int], int | None], matches: Callable[[int, int], bool],
+           started: Callable[[int], int | None] | None = None, matches: Callable[[int, int], bool] | None = None,
            project_facts: Callable[[int, Facts], str | None] | None = None,
-           project_style: Callable[[int, Facts | None, dict], str | None] | None = None) -> Write | None:
+           project_style: Callable[[int, Facts | None, dict], str | None] | None = None,
+           claim: Claim | None = None) -> Write | None:
     """Only reconcile a unique, native re-claim already owned by this process.
 
     Hermes 1.0.4 supplies neither the obligation id nor the reply anchor to
@@ -141,23 +147,11 @@ def lookup(home: Path, app: str, profile: str, chat: str, thread: str,
     if os.name != "posix":
         return None
     try:
-        pid = os.getpid()
-        start = started(pid)
-        ledger = home / "state.db"
-        if start is None or not stat.S_ISREG(ledger.lstat().st_mode):
+        if claim is None and started is not None and matches is not None:
+            claim = read_claim(home, profile, chat, thread, content, started, matches)
+        if not claim:
             return None
-        with closing(sqlite3.connect(ledger.as_uri() + "?mode=ro", uri=True, timeout=0.25)) as db:
-            rows = db.execute("""
-                SELECT obligation_id, session_key, owner_started_at, created_at
-                FROM delivery_obligations
-                WHERE platform='feishu' AND adapter_profile=? AND state='attempting'
-                  AND attempts>0 AND owner_pid=? AND chat_id=? AND IFNULL(thread_id,'')=?
-                  AND content=? LIMIT 2""", (profile, pid, chat, thread, content)).fetchall()
-        if len(rows) != 1:
-            return None
-        oid, session, recorded, created = rows[0]
-        if recorded is None or not matches(recorded, start):
-            return None
+        oid, session, created = claim.oid, claim.session, claim.created
         with _receipts(home, readonly=True) as cache:
             row = cache.execute("SELECT created,route,incoming,anchor,target,nonce,payload FROM receipts "
                                 "WHERE oid=?", (oid,)).fetchone()
@@ -221,3 +215,57 @@ def lookup(home: Path, app: str, profile: str, chat: str, thread: str,
                      target, nonce, key, seconds, facts, style, entity)
     except (OSError, sqlite3.Error, ValueError, TypeError, AttributeError, ImportError, RecursionError, OverflowError):
         return None
+
+
+def _confirmation(owner, profile, oid, message, when):
+    return _fingerprint("confirmed", profile, owner.app, owner.profile, owner.chat, owner.thread,
+                        owner.actor, owner.session, owner.incoming, owner.anchor, oid, message, str(when))
+
+
+def _bind_attempt(db, now, owner, profile, oid):
+    # Separate table: V6.1 still reads and writes its exact eight-column table
+    # after a rollback. No raw account, actor, session or answer is persisted.
+    db.execute("""CREATE TABLE IF NOT EXISTS bindings (
+                oid TEXT PRIMARY KEY, created REAL NOT NULL, message TEXT NOT NULL, binding TEXT NOT NULL)""")
+    db.execute("DELETE FROM bindings WHERE created<=?", (now - TTL,))
+    if db.execute("SELECT COUNT(*) FROM bindings").fetchone()[0] < LIMIT:
+        db.execute("INSERT OR IGNORE INTO bindings VALUES (?,?,?,?)", (
+            oid, now, "", _confirmation(owner, profile, oid, "", now)))
+
+
+def confirm(home, profile, owner, oid, message):
+    """Only promote the first attempt. A retry cannot change the target or TTL."""
+    if (os.name != "posix" or not oid or not owner.actor or not isinstance(message, str)
+            or not message.startswith("om_")):
+        return
+    try:
+        with _receipts(home) as db:
+            row = db.execute("SELECT created FROM bindings WHERE oid=? AND message=''", (oid,)).fetchone()
+            if row:
+                when = row[0]
+                db.execute("UPDATE bindings SET message=?, binding=? WHERE oid=? AND message='' AND binding=?",
+                           (message, _confirmation(owner, profile, oid, message, when), oid,
+                            _confirmation(owner, profile, oid, "", when)))
+    except (OSError, sqlite3.Error, ValueError, TypeError):
+        pass
+
+
+def live_receipt(home, profile, owner, oid):
+    """A fresh native obligation may reuse an ACK or an exact frozen write."""
+    if os.name != "posix" or not oid or not owner.actor:
+        return None
+    try:
+        with _receipts(home, readonly=True) as cache:
+            row = cache.execute("SELECT created,message,binding FROM bindings WHERE oid=?", (oid,)).fetchone()
+        if row:
+            when, message, binding = row
+            now = time.time()
+            if (now - TTL < when <= now and isinstance(message, str)
+                    and binding == _confirmation(owner, profile, oid, message, when)):
+                if not message:
+                    return Claim(oid, owner.session, when)
+                if message.startswith("om_"):
+                    return message
+    except (OSError, sqlite3.Error, ValueError, TypeError):
+        pass
+    return None

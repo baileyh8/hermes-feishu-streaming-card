@@ -108,6 +108,34 @@ class ObservationTests(unittest.TestCase):
         self.assertEqual(select({"pre_llm_call", "on_stream_delta"}, True), ("pre_llm_call",))
         self.assertIsNone(self.obs.register(object(), {}))
 
+    def test_partial_registration_disables_orphaned_callbacks(self):
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+
+        callbacks = {}
+        def register(name, callback):
+            callbacks[name] = callback
+            if name == "post_tool_call":
+                raise ValueError("host removed optional hook")
+            return name != "post_api_request"
+
+        modules = {
+            "gateway.display_config": SimpleNamespace(resolve_display_setting=lambda *a: None),
+            "hermes_cli": SimpleNamespace(plugins=SimpleNamespace(VALID_HOOKS=self.obs.HOOKS)),
+        }
+        with patch.dict(sys.modules, modules):
+            active = self.obs.register(SimpleNamespace(register_hook=register),
+                                       {"plugins": {"stream_reasoning_deltas": True}})
+        self.assertEqual(active, {"pre_llm_call"})
+        scope = Mock()
+        token = self.obs.CURRENT.set(scope)
+        try:
+            for callback in callbacks.values():
+                callback(kind="reasoning")
+            scope.feed.assert_called_once()
+        finally:
+            self.obs.CURRENT.reset(token)
+
     def test_registration_manifest(self):
         for name in ("pre_llm_call", "post_api_request", "on_tool_start", "post_tool_call", "on_stream_delta"):
             self.assertIn(name, self.manifest)

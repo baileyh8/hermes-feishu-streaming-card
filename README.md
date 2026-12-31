@@ -7,15 +7,17 @@
 <a href="https://github.com/baileyh8/hermes-feishu-streaming-card/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/baileyh8/hermes-feishu-streaming-card?style=for-the-badge&logo=github&label=Stars&color=2f80ed"></a> <a href="https://github.com/baileyh8/hermes-feishu-streaming-card/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/baileyh8/hermes-feishu-streaming-card?style=for-the-badge&logo=githubactions&label=Release&color=22c55e"></a> <a href="https://github.com/baileyh8/hermes-feishu-streaming-card/actions/workflows/tests.yml"><img alt="Tests" src="https://img.shields.io/github/actions/workflow/status/baileyh8/hermes-feishu-streaming-card/tests.yml?branch=main&style=for-the-badge&label=Tests&logo=githubactions"></a>  <img alt="V6 native plugin" src="https://img.shields.io/badge/V6-Native%20Plugin-176E86?style=for-the-badge"> <img alt="Feishu/Lark" src="https://img.shields.io/badge/Feishu%20%2F%20Lark-Streaming%20Cards-00D6B4?style=for-the-badge">  <a href="LICENSE"><img alt="License" src="https://img.shields.io/github/license/baileyh8/hermes-feishu-streaming-card?style=for-the-badge&color=64748b"></a>
 </p>
 
-**HFC v6.1.0 把 [Hermes Agent](https://github.com/NousResearch/hermes-agent) 的回复变成一张实时更新的飞书卡片。** 先读答案，需要时展开工具记录。碰到审批或追问，直接在卡片上操作，Hermes 接着原任务往下做。
+**HFC v6.2.0 把 [Hermes Agent](https://github.com/NousResearch/hermes-agent) 的回复变成一张实时更新的飞书卡片。** 先读答案，需要时展开工具记录。碰到审批或追问，直接在卡片上操作，Hermes 接着原任务往下做。
 
-**[复制给 Agent](#交给-agent-安装)　·　[手动安装](#手动安装或升级)　·　[实测截图](#飞书里的四个场景)　·　[配置示例](docs/plans/hfc-6.1.0.md)　·　[更新说明](docs/release-notes-v6.1.0.md)**
+**6.2 更新**　Hermes 重试时，HFC 会核对原投递记录，复用已送达的消息或原请求 ID，减少重复回复。升级 Hermes 无需修改源码，插件按接口能力判断兼容性。[查看验证范围](docs/release-notes-v6.2.0.md)
+
+**[复制给 Agent](#交给-agent-安装)　·　[手动安装](#手动安装或升级)　·　[实测截图](#飞书里的四个场景)　·　[配置示例](docs/plans/hfc-6.1.0.md)　·　[更新说明](docs/release-notes-v6.2.0.md)**
 
 | 原生接入 | 原任务续答 | 群聊按话题投递 |
 | --- | --- | --- |
 | 通过飞书插件运行，无需改 Hermes 源码或另起侧车。 | 多选、自填、审批后续答，工具记录和用量随任务更新。 | 按话题、发送人和原消息定位卡片，重试时核对已送达的回复。 |
 
-**新装和升级都推荐 v6.1.0 原生插件。** 后续功能和版本更新只在 V6 发布。V5 仅为已有侧车环境保留[兼容安装包](README-install.md)。
+**新装和升级都推荐 v6.2.0 原生插件。** 后续功能和版本更新只在 V6 发布。V5 仅为已有侧车环境保留[兼容安装包](README-install.md)。
 
 **界面演示**
 
@@ -26,13 +28,13 @@ https://github.com/user-attachments/assets/df1969c7-446f-4e98-bf7a-76da41d4153a
 点下方代码块右上角的复制按钮，整段发给能操作 Hermes 所在机器的 Agent。已有 V5 或 V6 也用这段。若目标 Gateway 就是当前 Agent 的运行环境，请通过独立终端完成切换，以免重启打断安装。
 
 ```text
-请在运行 Hermes 的机器上安装或升级 HFC v6.1.0 原生飞书插件 hfc-feishu。
+请在运行 Hermes 的机器上安装或升级 HFC v6.2.0 原生飞书插件 hfc-feishu。
 安装指南
-https://github.com/baileyh8/hermes-feishu-streaming-card/blob/v6.1.0/docs/hfc6.md
+https://github.com/baileyh8/hermes-feishu-streaming-card/blob/v6.2.0/docs/hfc6.md
 
 1. 查明实际运行的 Hermes、目标 profile、配置目录、飞书入口和服务管理方式。
    目标不唯一时先问我。不要输出密钥。
-2. 从上面仓库的 v6.1.0 Release 下载 hfc-feishu-v6.1.0.zip 和 hfc-feishu-v6.1.0.zip.sha256，
+2. 从上面仓库的 v6.2.0 Release 下载 hfc-feishu-v6.2.0.zip 和 hfc-feishu-v6.2.0.zip.sha256，
    核对 SHA-256。校验失败就停止。不要运行侧车安装脚本。
 3. 检查插件接口和旧补丁。已有 V5 时先预览配置，核对旧侧车、补丁和恢复记录。
    不要手改 Hermes 源码。
@@ -49,10 +51,10 @@ https://github.com/baileyh8/hermes-feishu-streaming-card/blob/v6.1.0/docs/hfc6.m
 
 ## 手动安装或升级
 
-[下载原生插件 ZIP](https://github.com/baileyh8/hermes-feishu-streaming-card/releases/download/v6.1.0/hfc-feishu-v6.1.0.zip) · [SHA-256](https://github.com/baileyh8/hermes-feishu-streaming-card/releases/download/v6.1.0/hfc-feishu-v6.1.0.zip.sha256) · [V5 迁移](docs/hfc6.md#从-v5-迁移) · [V6 升级](docs/hfc6.md#从-v6-升级)
+[下载原生插件 ZIP](https://github.com/baileyh8/hermes-feishu-streaming-card/releases/download/v6.2.0/hfc-feishu-v6.2.0.zip) · [SHA-256](https://github.com/baileyh8/hermes-feishu-streaming-card/releases/download/v6.2.0/hfc-feishu-v6.2.0.zip.sha256) · [V5 迁移](docs/hfc6.md#从-v5-迁移) · [V6 升级](docs/hfc6.md#从-v6-升级)
 
 1. **确认环境。** 先让 Hermes 的飞书机器人正常收发消息。找出目标 profile 的 `config.yaml`，下文称它所在的目录为配置根目录。按插件接口判断兼容性，Hermes 1.0.4 和 1.1.2 是已测版本。
-2. **下载并校验。** 从 [v6.1.0 发布页](https://github.com/baileyh8/hermes-feishu-streaming-card/releases/tag/v6.1.0) 下载上面的 ZIP 和校验文件。按[校验并安装](docs/hfc6.md#校验并安装)核对 SHA-256。ZIP 已包含官方飞书插件 2.1.5 的运行代码。
+2. **下载并校验。** 从 [v6.2.0 发布页](https://github.com/baileyh8/hermes-feishu-streaming-card/releases/tag/v6.2.0) 下载上面的 ZIP 和校验文件。按[校验并安装](docs/hfc6.md#校验并安装)核对 SHA-256。ZIP 已包含官方飞书插件 2.1.5 的运行代码。
 3. **准备切换。** 等在途任务、审批和投递结束，保存原配置，停下目标 Gateway。V6 升级先将旧插件移出 `plugins/`。从 V5 迁移先[预览旧配置](docs/plans/hfc-6.1.0.md)，按[迁移步骤](docs/hfc6.md#从-v5-迁移)处理旧补丁和侧车。
 4. **安装并启用。** 解压到配置根目录的 `plugins/`，确认文件是 `plugins/hfc-feishu/plugin.yaml`。按[配置示例](docs/hfc6.md#启用柔雾)合并设置。只启用 `hfc-feishu` 作为飞书入口，禁用插件 `feishu` 和 `hermes-feishu-card`，保持 `platforms.feishu.enabled` 开启。
 5. **启动并验证。** 用原来的方式启动 Gateway，按[验收步骤](docs/hfc6.md#检查是否生效)核对版本与连接。在测试群提及机器人，确认回复只有一份。有工具调用时，展开执行过程核对记录。异常时按[回退步骤](docs/hfc6.md#回退或撤销)恢复。
@@ -123,7 +125,7 @@ display:
 
 HFC 把 Hermes Agent Gateway 的飞书/Lark 回复变成持续更新的交互式卡片。普通问答保持原卡，V6 把投递移进了基于官方飞书插件的适配器。
 
-| 场景 | v6.1.0 的变化 |
+| 场景 | v6.2.0 的变化 |
 | --- | --- |
 | 需要补充信息 | 开启多选表单后，直接选名称或填入其他答案。稍后填写会清空草稿，原时限不变。续答页脚合计提问前后的用量。 |
 | 答案太长 | 可开启分段，最多五张卡。下一张的位置确认后才显示「查看续答」。无法定位时仍可在原话题顺序阅读。 |
@@ -213,7 +215,7 @@ V5.0.1 支持 Hermes 0.22.x 的继承式 completion 与审批 renderer 接点，
 **已有机器人不必重新创建。** 沿用实际 Hermes 目录、配置文件、凭据文件和 profile；不要把示例路径直接套到分离 HOME、Docker 或多实例环境。
 
 1. 记下当前 HFC / Hermes 版本及服务启动方式，备份现有配置、`.env` 和安装器恢复资料。等任务结束，使用原服务管理器停止 Gateway、Desktop 和 sidecar。
-2. 等 tag 正式发布后，使用下面的脚本固定安装 `v6.1.0`，继续传入原来的配置与凭据路径。安装器会检查旧安装的来源与兼容性。
+2. 等 tag 正式发布后，使用下面的脚本固定安装 `v6.2.0`，继续传入原来的配置与凭据路径。安装器会检查旧安装的来源与兼容性。
 3. 如果诊断要求先恢复旧 hook，按其给出的官方 `restore` 命令处理后重装。未知源码漂移应停止并排查，不手改 `gateway/run.py`，不删除 manifest 或 backup 强行继续。
 4. 需要新版任务布局时合并上面的两行配置；其余凭据、路由、原生表格和阅读预设按原配置保留。
 5. 按安装输出恢复原服务管理器，重启 Gateway / Desktop，运行 `status`、`doctor --explain` 和 `card-config --running`，再给机器人发一条消息确认卡片和 footer。
@@ -224,7 +226,7 @@ macOS / Linux 示例（先把路径改为你当前安装所用的值）：
 export HERMES_DIR="$HOME/.hermes/hermes-agent"
 export HFC_CONFIG="$HOME/.hermes/config.yaml"
 export HFC_ENV_FILE="$HOME/.hermes/.env"
-curl -fsSL https://raw.githubusercontent.com/baileyh8/hermes-feishu-streaming-card/v6.1.0/install.sh | bash -s -- --version v6.1.0 --config "$HFC_CONFIG" --env-file "$HFC_ENV_FILE"
+curl -fsSL https://raw.githubusercontent.com/baileyh8/hermes-feishu-streaming-card/v6.2.0/install.sh | bash -s -- --version v6.2.0 --config "$HFC_CONFIG" --env-file "$HFC_ENV_FILE"
 ```
 
 Windows、Docker、分离 HOME 的完整步骤，以及验证与回退方法，见 **[V4.x → V5 升级指南](docs/upgrade-v4-to-v5.md)**。升级 HFC 与升级 Hermes 是两件事；飞书 `/update` 不能当作本插件的版本升级命令。
@@ -260,7 +262,7 @@ python3 -m hermes_feishu_card.cli doctor --config ~/.hermes/config.yaml --hermes
 - **Docker：** 在已有 Hermes 容器中，使用仓库内的安装脚本：
 
 ```bash
-export FEISHU_APP_ID=cli_xxx FEISHU_APP_SECRET=xxx HFC_VERSION=v6.1.0
+export FEISHU_APP_ID=cli_xxx FEISHU_APP_SECRET=xxx HFC_VERSION=v6.2.0
 bash install-docker.sh
 ```
 
@@ -399,6 +401,7 @@ CLI 命令均以 `hermes-feishu-card` 为前缀，并使用实际配置路径。
 
 | 版本 | 重点 |
 |---|---|
+| [v6.2.0](docs/release-notes-v6.2.0.md) | 终稿重试防重、审批续答与 Hermes 升级兼容检查。 |
 | [v6.1.0](docs/release-notes-v6.1.0.md) | 多选续答、长答导航、附件回执与分群配置。 |
 | [v6.0.1](docs/release-notes-v6.0.1.md) | 按接口判断兼容性，保留文件写入预览和审批人范围。 |
 | [v6.0.0](docs/release-notes-v6.0.0.md) | 新增原生飞书插件和柔雾卡片，保留 V5 兼容安装包。 |
@@ -408,11 +411,12 @@ CLI 命令均以 `hermes-feishu-card` 为前缀，并使用实际配置路径。
 | [v5.0.39](docs/release-notes-v5.0.39.md) | [#590](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/590) |
 | [v5.0.38](docs/release-notes-v5.0.38.md) | [#588](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/588) |
 | [v5.0.37](docs/release-notes-v5.0.37.md) | [#586](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/586) |
-| [v5.0.36](docs/release-notes-v5.0.36.md) | [#582](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/582) |
 
 更早版本见[历史更新](docs/release-history.md)；完整记录见 [CHANGELOG](CHANGELOG.md) 与 [GitHub Releases](https://github.com/baileyh8/hermes-feishu-streaming-card/releases)。
 
 ## 贡献者
+
+v6.2.0 · [baileyh8](https://github.com/baileyh8) 改进投递恢复并完成 Mac 飞书实测。[#602](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/602) 更正了历史版本的署名。
 
 v6.1.0 · [baileyh8](https://github.com/baileyh8) 负责原生插件功能迁移、续答统计和飞书桌面验收。
 

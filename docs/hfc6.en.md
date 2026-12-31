@@ -1,10 +1,10 @@
-# Install and roll back the native HFC 6.1 plugin for Feishu
+# Install and roll back the native HFC 6.2 plugin for Feishu
 
-[中文](hfc6.md) · [Project home](../README.en.md) · [Release notes](release-notes-v6.1.0.md#english-summary) · [V5 compatibility mode](user-guide.en.md)
+[中文](hfc6.md) · [Project home](../README.en.md) · [Release notes](release-notes-v6.2.0.md#english-summary) · [V5 compatibility mode](user-guide.en.md)
 
 `hfc-feishu` runs inside Hermes. It receives Feishu messages and sends and updates cards under the existing `feishu` platform name. Hermes still manages conversations, runs tools and resolves approvals. You can install the directory plugin without patching Hermes or starting an HFC sidecar.
 
-**Use the v6.1.0 native plugin for new installs and upgrades.** All future features and version updates will ship on V6. V5 is available only for existing sidecar deployments. You can also [copy the agent instructions](../README.en.md#ask-an-agent-to-install-hfc).
+**Use the v6.2.0 native plugin for new installs and upgrades.** All future features and version updates will ship on V6. V5 is available only for existing sidecar deployments. You can also [copy the agent instructions](../README.en.md#ask-an-agent-to-install-hfc).
 
 ## Migrate from V5
 
@@ -23,7 +23,7 @@ The examples below use an isolated test directory. For an existing installation 
 
 ## Choose the right ZIP
 
-The [published v6.1.0 ZIP](https://github.com/baileyh8/hermes-feishu-streaming-card/releases/tag/v6.1.0) checks host capabilities. The older v6.0.0 ZIP requires Hermes 1.0.4. The download links and checksums below refer to v6.1.0.
+The [published v6.2.0 ZIP](https://github.com/baileyh8/hermes-feishu-streaming-card/releases/tag/v6.2.0) checks host capabilities. The older v6.0.0 ZIP requires Hermes 1.0.4. The download links and checksums below refer to v6.2.0.
 
 [Builds from this branch](../plugins/hfc6/README.md) use one ZIP across hosts with compatible APIs. Use the checksum generated with your build. The plugin checks the calls it needs before registration. If a required interface is incompatible, restore the official provider. Unavailable display events leave the corresponding details out. When the plugin cannot reproduce an approval with its original scope and audience, it keeps the official card.
 
@@ -46,16 +46,16 @@ HERMES_HOME="$HOME/.hermes-hfc6-test" hermes --profile default gateway run
 
 ## Verify and install the ZIP
 
-Download [hfc-feishu-v6.1.0.zip](https://github.com/baileyh8/hermes-feishu-streaming-card/releases/download/v6.1.0/hfc-feishu-v6.1.0.zip) and its [SHA-256 checksum](https://github.com/baileyh8/hermes-feishu-streaming-card/releases/download/v6.1.0/hfc-feishu-v6.1.0.zip.sha256) from the [v6.1.0 release](https://github.com/baileyh8/hermes-feishu-streaming-card/releases/tag/v6.1.0). Keep both files in the same directory. If your browser extracts ZIP files automatically, make sure you still have the original archive. In macOS Terminal, run this block from the download directory.
+Download [hfc-feishu-v6.2.0.zip](https://github.com/baileyh8/hermes-feishu-streaming-card/releases/download/v6.2.0/hfc-feishu-v6.2.0.zip) and its [SHA-256 checksum](https://github.com/baileyh8/hermes-feishu-streaming-card/releases/download/v6.2.0/hfc-feishu-v6.2.0.zip.sha256) from the [v6.2.0 release](https://github.com/baileyh8/hermes-feishu-streaming-card/releases/tag/v6.2.0). Keep both files in the same directory. If your browser extracts ZIP files automatically, make sure you still have the original archive. In macOS Terminal, run this block from the download directory.
 
 ```bash
 (
   set -eu
   umask 077
   root="$HOME/.hermes-hfc6-test"
-  backup="$root/before-hfc6-v6.1.0"
+  backup="$root/before-hfc6-v6.2.0"
   target="$root/plugins/hfc-feishu"
-  shasum -a 256 -c hfc-feishu-v6.1.0.zip.sha256
+  shasum -a 256 -c hfc-feishu-v6.2.0.zip.sha256
   test -d "$root"
   test ! -L "$root"
   test -f "$root/config.yaml"
@@ -65,7 +65,7 @@ Download [hfc-feishu-v6.1.0.zip](https://github.com/baileyh8/hermes-feishu-strea
   test ! -L "$target"
   mkdir "$backup"
   cp "$root/config.yaml" "$backup/config.yaml"
-  unzip -q hfc-feishu-v6.1.0.zip -d "$backup"
+  unzip -q hfc-feishu-v6.2.0.zip -d "$backup"
   test -f "$backup/hfc-feishu/plugin.yaml"
   test -f "$backup/hfc-feishu/__init__.py"
   mkdir -p "$root/plugins"
@@ -112,7 +112,7 @@ HERMES_HOME="$HOME/.hermes-hfc6-test" hermes --profile default plugins list --pl
 HERMES_HOME="$HOME/.hermes-hfc6-test" hermes --profile default plugins show hfc-feishu
 ```
 
-Look for `hfc-feishu` version `6.1.0`, status `enabled` and `Runs in: Hermes process`. If installed, `feishu` and `hermes-feishu-card` should both show `disabled`. These commands check discovery and configuration only. Run the foreground `gateway run` command above again, then check the actual replies in Feishu.
+Look for `hfc-feishu` version `6.2.0`, status `enabled` and `Runs in: Hermes process`. If installed, `feishu` and `hermes-feishu-card` should both show `disabled`. These commands check discovery and configuration only. Run the foreground `gateway run` command above again, then check the actual replies in Feishu.
 
 | Test | What to look for |
 | --- | --- |
@@ -137,7 +137,7 @@ Stop the test process. **Run this block only if you made no unrelated configurat
   set -eu
   umask 077
   root="$HOME/.hermes-hfc6-test"
-  backup="$root/before-hfc6-v6.1.0"
+  backup="$root/before-hfc6-v6.2.0"
   test ! -L "$root"
   test ! -L "$root/plugins"
   test ! -L "$root/plugins/hfc-feishu"
