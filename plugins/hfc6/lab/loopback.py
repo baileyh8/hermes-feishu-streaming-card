@@ -39,6 +39,7 @@ class Inbox:
         self.messages: dict[str, Message] = {}
         self.requests: list[tuple[str, str]] = []
         self.by_uuid: dict[str, tuple[str, str, str]] = {}
+        self.entities = []
         self.uploads = []
         self.reject_upload = False
         self.drop_before = 0
@@ -85,6 +86,14 @@ class Inbox:
             if self.reject_upload:
                 return web.json_response({"code": 230001, "msg": "file rejected in test"})
             return web.json_response({"code": 0, "data": {"file_key": "file_lab"}})
+        if path.startswith("/open-apis/cardkit/v1/cards"):
+            body = await request.json()
+            self.entities.append((request.method, path, body))
+            if request.method == "POST":
+                return web.json_response({"code": 0, "data": {"card_id": "test_entity"}})
+            if not path.startswith("/open-apis/cardkit/v1/cards/test_entity"):
+                raise web.HTTPNotFound()
+            return web.json_response({"code": 0, "data": {}})
         if not path.startswith("/open-apis/im/v1/messages"):
             raise web.HTTPNotFound()
         if request.method == "GET" and path.endswith("/om_lab_root"):

@@ -10,15 +10,15 @@ import tarfile
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
-VERSION = "6.0.1"
+VERSION = "6.1.0"
 UPSTREAM = "476032dffe67297f35f9fed6e2e9ab001b71d1fd"
 PIN = "d84e49278af349362eed4cb5dd6258347c277c303c836fde1133872693f43c90"
 V5 = "d4cc7adf7dd0c2931bea0c3ba4bc217630fbdb1f"  # v5.0.42
-DISPLAY_PIN = "860bd88fefd51ffd32ab6962fca3f766ace6962230669a2def4d2bb5ad627225"
+DISPLAY_PIN = "08d8bf633a41e61c214df79db6149d73cf22215af24324f8b7d0ef7bebb22fd8"
 PRESENTATION = tuple(name + ".py" for name in (
-    "approval_receipts", "approval_rule_hints", "card_limits", "card_segmentation",
+    "approval_receipts", "approval_rule_hints", "card_limits", "card_segmentation", "cardkit", "delivery",
     "card_timeline", "card_view", "config_rules", "content_plan", "display_redaction",
-    "display_segments", "emoji_theme", "events", "native_handoff", "native_tables",
+    "display_segments", "emoji_theme", "events", "message_navigation", "native_handoff", "native_tables",
     "observations", "presentation", "process_activity", "render", "render_options",
     "session", "status", "subscription_usage", "text", "turn_metrics",
 ))
@@ -76,7 +76,7 @@ def build(source: Path, output: Path) -> None:
     original = files.pop("plugin.yaml").decode()
     # Host admission checks the APIs we use in register(), independent of release numbers.
     manifest = f"""name: hfc-feishu
-label: HFC 6.0 · Feishu
+label: HFC 6.1 · Feishu
 version: {VERSION}
 kind: platform
 description: HFC streaming cards based on NousResearch Feishu 2.1.5.
@@ -102,7 +102,8 @@ description: HFC streaming cards based on NousResearch Feishu 2.1.5.
     for name, payload in display.items():
         (ui / name).write_bytes(payload)
     for name in ("__init__.py", "adapter.py", "appearance.py", "capabilities.py", "delivery.py",
-                 "facts.py", "observations.py", "wire.py", "receipts.py", "single_line.py"):
+                 "facts.py", "observations.py", "wire.py", "receipts.py", "single_line.py", "settings.py",
+                 "forms.py", "management.py", "motion.py", "attachments.py", "preview.py"):
         (output / name).write_bytes((HERE / "plugin" / name).read_bytes())
 
 

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import re
 from dataclasses import dataclass, field
 import hashlib
 from time import monotonic
@@ -27,9 +28,16 @@ class Owner:
 class Receipt:
     state: Literal["confirmed", "rejected", "unknown", "conflict"]
     message_id: str = ""
+    navigation: object | None = None
 
 
 Writer = Callable[[Owner, str, str, str], Awaitable[Receipt]]
+
+
+def valid_entity(value):
+    return (isinstance(value, (list, tuple)) and len(value) == 3
+            and isinstance(value[0], str) and re.fullmatch(r"[a-zA-Z0-9_-]{1,128}", value[0])
+            and type(value[1]) is int and 0 <= value[1] < 2**31 and type(value[2]) is bool)
 
 
 def digest(payload: str) -> bytes:
@@ -61,6 +69,12 @@ class Slot:
     approval_placeholder: bool = False
     frame_text: str = ""
     final_facts: Facts | None = None
+    style: dict | None = None
+    pages: dict[int, Receipt] = field(default_factory=dict)
+    handed_off: bool = False
+    retried: bool = False
+    notified: bool = False
+    motion: object | None = None
 
     def __post_init__(self) -> None:
         self.opened = self.touched
@@ -77,7 +91,7 @@ class Slot:
 
     def queue_preview(self, payload: str, write: Writer, interval: float = 0.4) -> bool:
         """At most one trailing snapshot and one write. Never ACK a final here."""
-        if self.native or self.closing:
+        if self.native or self.closing or self.handed_off:
             return False
         self.touched = self.clock()
         if self.pending and self.sending is None:
@@ -120,6 +134,9 @@ class Slot:
         self.last = self.closing = b""
         self.sealed_seconds = None
         self.final_facts = None
+        self.pages.clear()
+        self.motion = None
+        self.retried = self.notified = self.handed_off = False
         self.preface = False
         self.approval_placeholder = False
         self.closed = False
@@ -134,6 +151,8 @@ class Slot:
             key = digest(payload)
             if self.native:
                 return Receipt("rejected")
+            if self.handed_off:
+                return Receipt("conflict")
             if self.closing and (not final or key != self.closing):
                 return Receipt("conflict")
             if final:

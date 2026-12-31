@@ -30,26 +30,39 @@ def _status(title, color, seconds, mist):
     if mist:
         text = _markdown("turn_state", f"<text_tag color='{color}'>{title}</text_tag>")
     else:
-        icon = {"已完成": "yes_filled", "状态更新": "info_outlined"}.get(title, "time_outlined")
+        icon = {"已完成": "yes_filled", "状态更新": "info_outlined", "已答复 · 已选拒绝": "info_outlined"}.get(title, "time_outlined")
         text = _markdown("turn_state", f'<font color="{color}">**{title}**</font>')
         text["icon"] = _icon(icon, color)
     time = _note("turn_elapsed", _format_duration(seconds)) if seconds > 0 else None
     return _row("turn_status", text, time)
 
 
-def _usage(info: Facts, *, replay_a8: bool = False):
+def _usage(info: Facts, *, enabled, replay_a8: bool = False):
     """Keep punctuation inside the token pair. Only old receipts use a8 spacing."""
     fields = []
     name = label(info.model).rsplit("/", 1)[-1]
-    if name and name.lower() != "unknown":
+    if "model" in enabled and name and name.lower() != "unknown":
         fields.append(_colored_model_label(name))
     if info.input_tokens is not None and info.output_tokens is not None:
         joiner = " · " if replay_a8 else "\u00a0·\u00a0"
-        fields.append(f"↑{_format_count(info.input_tokens)}{joiner}↓{_format_count(info.output_tokens)}")
-    if info.used is not None and info.limit:
+        pair = [arrow + _format_count(getattr(info, key)) for key, arrow in
+                (("input_tokens", "↑"), ("output_tokens", "↓")) if key in enabled]
+        if pair:
+            fields.append(joiner.join(pair))
+    if "context" in enabled and info.used is not None and info.limit:
         below_one = 0 < info.used * 100 < info.limit
         percent = "<1%" if below_one and not replay_a8 else f"{round(info.used / info.limit * 100)}%"
         fields.append(f"ctx\u00a0{_format_count(info.used)}/{_format_count(info.limit)}\u00a0{percent}")
+    if "output_rate" in enabled and info.rate and info.output_tokens is not None:
+        from .display.render import _format_output_rate
+        rate = _format_output_rate({"output_tokens": info.output_tokens, "output_tps": info.rate,
+                                    "rate_basis": info.basis})
+        if rate:
+            fields.append(rate)
+    if "subscription_usage" in enabled and info.quota:
+        from .display.subscription_usage import uses_codex_subscription
+        if uses_codex_subscription(info.model, info.provider):
+            fields.append(info.quota)
     separator = " · " if replay_a8 else "\u3000"
     return _markdown("footer", separator.join(fields), "notation") if fields else None
 
@@ -86,7 +99,7 @@ def _usage_a7(info: Facts, panel):
 
 
 def apply(card, *, seconds: int, info: Facts | None, final: bool, mist: bool, replay_a7: bool,
-          replay_a8: bool = False) -> None:
+          replay_a8: bool = False, fields=()) -> None:
     """Restyle known task states in place. Never infer a state from the answer or a tool."""
     header = card.get("header", {})
     color = header.get("template")
@@ -105,6 +118,8 @@ def apply(card, *, seconds: int, info: Facts | None, final: bool, mist: bool, re
             panel["padding"] = "0px 0px 0px 0px"
         tools = info.tools if info else ()
         count = f'　<font color="grey">{len(tools)} 次工具调用</font>' if tools else ""
+        if info and info.overflow:
+            count = '　<font color="grey">超过 128 次工具调用</font>'
         panel["header"].update(
             title={"tag": "markdown", "content": "**执行过程**" + count, "text_size": "small"},
             icon_position="left" if mist else "right",
@@ -115,7 +130,8 @@ def apply(card, *, seconds: int, info: Facts | None, final: bool, mist: bool, re
         # inside the panel. Failures and cancellations must stay visible.
         entries = [e for e in panel["elements"]
                    if e.get("element_id", "").startswith("auxiliary_timeline_toolentry_")]
-        if tools and len(entries) == len(tools) and all(t.status in ("success", "running") for t in tools):
+        if tools and len(entries) == len(tools) and all(
+                t.status in ("success", "running") or t.detail == "已选拒绝" for t in tools):
             remove.update(e.get("element_id") for e in elements
                           if e.get("element_id", "").startswith("tool_activity_"))
         # IM accepts the long V5 timeline keys, but CardKit rejects them with
@@ -127,6 +143,8 @@ def apply(card, *, seconds: int, info: Facts | None, final: bool, mist: bool, re
                     row["content"] = "**实时思考**\n" + row["content"][len(prefix):]
             if len(row.get("element_id", "")) > 20:
                 row["element_id"] = f"history_{index}"
+    if final and info and any(t.detail == "已选拒绝" for t in info.tools):
+        title, color = "已答复 · 已选拒绝", "blue"
     result = [_status(title, color, seconds, mist)]
     for element in elements:
         if element.get("element_id") in remove:
@@ -137,7 +155,7 @@ def apply(card, *, seconds: int, info: Facts | None, final: bool, mist: bool, re
             result.append({"tag": "hr", "element_id": "main_divider"})
         result.append(element)
     if final and info is not None:
-        usage = _usage_a7(info, panel) if replay_a7 else _usage(info, replay_a8=replay_a8)
+        usage = _usage_a7(info, panel) if replay_a7 else _usage(info, enabled=fields, replay_a8=replay_a8)
         if usage:
             result.append(usage)
     del card["header"]

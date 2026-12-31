@@ -2,7 +2,7 @@
 
 ## Current candidate
 
-This branch targets `6.0.1`. The [native plugin](hfc6.en.md) checks host APIs on Hermes 1.0.4 and 1.1.2 and builds on the official Feishu plugin 2.1.5. The three platform installers retain [sidecar compatibility mode](../README-install.md). See the [release notes](release-notes-v6.0.1.md#english-summary) for the scope and validation of each installation path.
+This branch targets `6.1.0`. It is under development. The [6.0.1 release notes](release-notes-v6.0.1.md) cover the previous release only.
 
 ## v5.0.42
 

@@ -13,7 +13,7 @@ import time
 from typing import Callable, Iterator
 from uuid import UUID
 
-from .delivery import Owner, digest
+from .delivery import Owner, digest, valid_entity
 from .facts import Facts, MAX_FACT_BYTES
 
 TTL = 1800
@@ -28,11 +28,23 @@ class Write:
     payload_hash: bytes
     seconds: int = 0
     facts: Facts | None = None
+    style: dict | None = None
+    entity: tuple[str, int, bool] | None = None
 
     @property
     def stamp(self) -> bytes:
         # Preserve the a2 table and its 32-byte untimed digest. Timed cards
         # bind a version and the frozen footer value into the same fingerprint.
+        if self.entity is not None and (self.style is None or not self.target.startswith("om_")
+                                        or not valid_entity(self.entity)):
+            raise ValueError("invalid CardKit binding")
+        if self.style is not None:
+            record = [self.style, self.entity] if self.entity else self.style
+            style = json.dumps(record, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()
+            if len(style) > 4096:
+                raise ValueError("oversized style")
+            return ((b"t4" if self.entity else b"t3") + self.seconds.to_bytes(4, "big") + self.payload_hash
+                    + len(style).to_bytes(2, "big") + style + (self.facts.dump() if self.facts else b""))
         if self.facts is not None:
             return b"t2" + self.seconds.to_bytes(4, "big") + self.payload_hash + self.facts.dump()
         if not self.seconds:
@@ -118,7 +130,8 @@ def discard_rejected(home: Path, oid: str, nonce: str) -> None:
 def lookup(home: Path, app: str, profile: str, chat: str, thread: str,
            content: str, payload: str | Callable[[int], str | None], *, compute: Callable[[str, str, str], str],
            started: Callable[[int], int | None], matches: Callable[[int, int], bool],
-           project_facts: Callable[[int, Facts], str | None] | None = None) -> Write | None:
+           project_facts: Callable[[int, Facts], str | None] | None = None,
+           project_style: Callable[[int, Facts | None, dict], str | None] | None = None) -> Write | None:
     """Only reconcile a unique, native re-claim already owned by this process.
 
     Hermes 1.0.4 supplies neither the obligation id nor the reply anchor to
@@ -154,13 +167,30 @@ def lookup(home: Path, app: str, profile: str, chat: str, thread: str,
         now = time.time()
         if not isinstance(stamp, bytes):
             return None
-        facts = None
+        facts = style = entity = None
         if len(stamp) == 32:
             seconds, key = 0, stamp
         elif len(stamp) == 38 and stamp.startswith(b"t1"):
             seconds, key = int.from_bytes(stamp[2:6], "big"), stamp[6:]
             if not seconds:
                 return None
+        elif stamp.startswith((b"t3", b"t4")) and 40 < len(stamp) <= 4136 + MAX_FACT_BYTES and project_style:
+            seconds, key = int.from_bytes(stamp[2:6], "big"), stamp[6:38]
+            end = 40 + int.from_bytes(stamp[38:40], "big")
+            if end > min(len(stamp), 4136):
+                return None
+            style = json.loads(stamp[40:end])
+            if stamp.startswith(b"t4"):
+                if (type(style) is not list or len(style) != 2 or not valid_entity(style[1])
+                        or not target.startswith("om_")):
+                    return None
+                style, entity = style[0], tuple(style[1])
+            if type(style) is not dict:
+                return None
+            if end < len(stamp):
+                facts = Facts.load(stamp[end:])
+                if facts is None:
+                    return None
         elif stamp.startswith(b"t2") and 38 < len(stamp) <= 38 + MAX_FACT_BYTES and project_facts:
             seconds, key = int.from_bytes(stamp[2:6], "big"), stamp[6:38]
             facts = Facts.load(stamp[38:])
@@ -179,13 +209,15 @@ def lookup(home: Path, app: str, profile: str, chat: str, thread: str,
             return None
         # The sender was checked on the original request. Do not restore a user
         # identity, an interactive handle or a live slot from a receipt.
-        if facts is not None and project_facts:
+        if style is not None and project_style:
+            body = project_style(seconds, facts, style)
+        elif facts is not None and project_facts:
             body = project_facts(seconds, facts)
         else:
             body = payload(seconds) if callable(payload) else payload
         if not body or key != digest(body):
             return None
         return Write(Owner(app, profile, chat, thread, "", session, incoming, anchor),
-                     target, nonce, key, seconds, facts)
-    except (OSError, sqlite3.Error, ValueError, TypeError, AttributeError, ImportError):
+                     target, nonce, key, seconds, facts, style, entity)
+    except (OSError, sqlite3.Error, ValueError, TypeError, AttributeError, ImportError, RecursionError, OverflowError):
         return None

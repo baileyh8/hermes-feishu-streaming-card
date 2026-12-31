@@ -21,7 +21,9 @@ from .facts import Facts
 from .observations import CURRENT, borrow
 from .receipts import Write, discard_rejected, lookup, remember
 from .upstream.adapter import FeishuAdapter
-from .wire import CardWire, render_a2
+from .wire import CardWire, render_a2, send_pages
+from .settings import resolve, validate
+from .management import Timers, notice_kind, notify_completion
 
 # Hermes 1.0.4 uses this literal when the approval boundary has no preamble.
 # Matching text alone never identifies a system message.
@@ -53,11 +55,13 @@ def _issued_here(state, event):
 class HfcAdapter(FeishuAdapter):
     SUPPORTS_NATIVE_STREAMING = True
 
-    def __init__(self, config, *, single_line=False, mist=False):
+    def __init__(self, config, *, single_line=False, mist=False, settings=None):
         super().__init__(config)
         self._single_line = single_line or mist
         self._mist = mist
+        self._settings = settings or {}
         self.book = Book()
+        self._timers = Timers()
         self._seeded = asyncio.Event()
         self.wire = CardWire(self)
         self._inbound = ContextVar("hfc6_inbound", default=None)
@@ -72,6 +76,7 @@ class HfcAdapter(FeishuAdapter):
         # ledger, and any already-started SDK call stays bound to its UUID.
         for slot in tuple(self.book.slots.values()):
             slot.stop_preview()
+        await self._timers.stop()
         await super().disconnect()
 
     async def _teardown_ws_thread(self, ws_client, ws_thread_loop):
@@ -85,6 +90,26 @@ class HfcAdapter(FeishuAdapter):
                     or str(exc) != "Event loop is closed" or self._ws_future is None):
                 raise
             await asyncio.wait_for(asyncio.shield(self._ws_future), 5)
+
+    def _current_style(self, chat):
+        origin = self._inbound.get()
+        event = origin() if origin else None
+        if event and event.source.chat_id == chat:
+            style, enabled = self._policy(event)
+            return style if enabled else {}
+        try:
+            style, enabled = resolve(self._settings, self._delivery_profile(), self._app_id, chat, "")
+            return style if enabled else {}
+        except (TypeError, ValueError, AttributeError):
+            return {}
+
+    def _policy(self, event):
+        source = event.source
+        try:
+            return resolve(self._settings, source.profile, self._app_id, source.chat_id,
+                           getattr(source, "chat_type", None))
+        except (TypeError, ValueError, AttributeError):
+            return {}, False
 
     def _bound_owner(self, chat, anchor):
         if (_bound("PLATFORM") != "feishu" or _bound("CHAT_ID") != chat
@@ -135,6 +160,9 @@ class HfcAdapter(FeishuAdapter):
             return False
         origin = self._inbound.get()
         event = origin() if origin else None
+        if event:
+            if not self._policy(event)[1]:
+                return False
         if not self.gateway_runner or not event:
             return True
         # Hermes may create an interim-only consumer even with answer
@@ -188,6 +216,11 @@ class HfcAdapter(FeishuAdapter):
         return result
 
     def _body(self, slot, text, *, final=True):
+        if slot.style is None:
+            origin = self._inbound.get()
+            event = origin() if origin else None
+            slot.style = self._policy(event)[0] if event else self._current_style(slot.owner.chat)
+            slot.style.setdefault("layout", "mist" if self._mist else "single_line" if self._single_line else "task")
         phase = ("preface" if slot.preface else "final") if final else "stream"
         frozen = slot.sealed_seconds is not None
         elapsed = slot.elapsed(final=final)
@@ -200,7 +233,7 @@ class HfcAdapter(FeishuAdapter):
                 info = slot.final_facts if frozen else self._facts(slot, final)
                 if info and info != Facts():
                     body = render(text, phase=phase, seconds=elapsed, info=info,
-                                  single_line=self._single_line, mist=self._mist)
+                                  style=slot.style)
                     if body:
                         if final and not frozen:
                             info.dump()  # validate the recovery format before the first write
@@ -211,7 +244,13 @@ class HfcAdapter(FeishuAdapter):
                     return None  # never change the bytes of an ambiguous create
         # Auxiliary rows may exceed the combined budget. The full native
         # answer takes precedence over every optional detail.
-        return render(text, phase=phase, seconds=elapsed, single_line=self._single_line, mist=self._mist)
+        return render(text, phase=phase, seconds=elapsed, style=slot.style)
+
+    def _preview_writer(self, slot):
+        if (slot.style or {}).get("streaming_mode") and not slot.motion and not slot.message_id:
+            from .motion import Motion
+            slot.motion = Motion(self.wire, slot.owner, slot.nonce)
+        return slot.motion.preview if slot.motion else self.wire.write
 
     def _refresh_observations(self, scope, slot):
         # An observation can update an existing native seed, never allocate
@@ -222,7 +261,7 @@ class HfcAdapter(FeishuAdapter):
             return
         payload = self._body(slot, slot.frame_text, final=False)
         if payload:
-            slot.queue_preview(payload, self.wire.write)
+            slot.queue_preview(payload, self._preview_writer(slot))
 
     async def send_stream_frame(self, text, *, chat_id, reply_to=None, turn_id=None, finalize=False):
         self._fallback.set(None)
@@ -230,6 +269,11 @@ class HfcAdapter(FeishuAdapter):
         if not owner or not isinstance(turn_id, str) or not turn_id:
             return False
         if not text and not finalize:
+            origin = self._inbound.get()
+            event = origin() if origin else None
+            if event:
+                if not self._policy(event)[1]:
+                    return False
             slot = self.book.seed(owner, turn_id)
             if slot is None:
                 return False
@@ -246,7 +290,20 @@ class HfcAdapter(FeishuAdapter):
         if slot.native:
             full = self._body(slot, text) if finalize and slot.closed else None
             return bool(full and slot.message_id and slot.last == digest(full))
+        original_text = text
         if finalize:
+            # Both supported hosts register the question BEFORE closing the
+            # current segment, but pause typing only AFTER the close. Never
+            # seal this turn's observations at that intermediate boundary.
+            from approval.clarify_gateway import has_pending
+            if not slot.closed and not slot.closing and has_pending(owner.session):
+                slot.preface = True
+                scope = CURRENT.get()
+                if (not slot.frame_text and scope and scope.adapter() is self and scope.turn
+                        and scope.turn.tool_only_before_prompt(owner)):
+                    from agent.i18n import t
+                    if text == t("gateway.clarify.native_stream_placeholder"):
+                        text = "本次工具调用需要你补充信息。"
             if (slot.preface and not slot.frame_text and text == _APPROVAL_PLACEHOLDER
                     and slot.sealed_seconds is None):
                 scope = CURRENT.get()
@@ -265,13 +322,15 @@ class HfcAdapter(FeishuAdapter):
         # A failed pre-prompt close is followed by a bare send(chat, text)
         # in this same coroutine. Remember only the immediately adjacent call.
         if finalize and text:
-            self._fallback.set((ref(asyncio.current_task()), owner, turn_id, digest(text)))
+            self._fallback.set((ref(asyncio.current_task()), owner, turn_id, digest(original_text)))
         if not payload:
+            if finalize and text:
+                await self._close_preview(slot, "handoff")
             return False
         if not finalize:
             slot.frame_text = text
-            return slot.queue_preview(payload, self.wire.write)
-        receipt = await self._publish(slot, payload, text, stream_final=True)
+            return slot.queue_preview(payload, self._preview_writer(slot))
+        receipt = await self._publish(slot, payload, original_text, stream_final=True)
         if receipt.state == "confirmed":
             self._fallback.set(None)
         return receipt.state == "confirmed"
@@ -294,7 +353,7 @@ class HfcAdapter(FeishuAdapter):
         # empty event.user_id means a merged turn with no single actor.
         actor = event.sender_id()
         owner = None
-        if (not event.internal and not is_ephemeral_response
+        if (self._policy(event)[1] and not event.internal and not is_ephemeral_response
                 and not str(event.text).lstrip().startswith(("/", self.typed_command_prefix or "!"))
                 and src.platform.value == "feishu" and event.message_id == src.message_id
                 and event.ledger_message_id in (None, event.message_id)
@@ -341,13 +400,21 @@ class HfcAdapter(FeishuAdapter):
             return Receipt("unknown")
 
         async def deliver(route, body, target, nonce):
+            if body != payload and slot.motion:
+                return await slot.motion.preview(route, body, target, nonce)
             oid = self._obligation.get() if not stream_final else None
             if oid and body == payload:
-                await asyncio.to_thread(remember, get_process_hermes_home(), oid,
+                saved = await asyncio.to_thread(remember, get_process_hermes_home(), oid,
                                         self._delivery_profile(), Write(route, target, nonce, digest(body),
                                                                         slot.elapsed(final=True),
-                                                                        slot.final_facts))
-            return await self.wire.write(route, body, target, nonce)
+                                                                        slot.final_facts, slot.style,
+                                                                        slot.motion.freeze() if slot.motion else None))
+                if not saved and body.startswith("[") and not target and not slot.pages and not slot.retried:
+                    # No card has been sent yet. Native delivery can safely take the entire answer.
+                    return Receipt("rejected")
+            slot.retried = True
+            writer = slot.motion.finish if slot.motion else self.wire.write
+            return await send_pages(writer, route, body, target, nonce, slot.pages, lookup=self.wire.navigation)
 
         return await slot.publish(payload, True, deliver)
 
@@ -415,21 +482,30 @@ class HfcAdapter(FeishuAdapter):
         if "**" in text:
             candidates.append(lambda elapsed: render(text, seconds=elapsed, original_summary=True))
         candidates.append(lambda elapsed: render_a2(text) if elapsed == 0 else None)
+        def styled(elapsed, info, style):
+            return render(text, seconds=elapsed, info=info, style=validate(style))
+
         for project in candidates:
             write = await asyncio.to_thread(lookup, get_process_hermes_home(), self._app_id,
                                             self._delivery_profile(), chat, metadata.get("thread_id") or "",
                                             text, project, compute=compute_obligation_id,
                                             started=get_process_start_time, matches=start_time_fingerprints_match,
-                                            project_facts=project if project in with_facts else None)
+                                            project_facts=project if project in with_facts else None,
+                                            project_style=styled if project is current else None)
             if write is not None:
-                payload = project(write.seconds, write.facts) if write.facts else project(write.seconds)
+                payload = (styled(write.seconds, write.facts, write.style) if write.style is not None else
+                           project(write.seconds, write.facts) if write.facts else project(write.seconds))
                 break
         else:
             return None
         if not payload or digest(payload) != write.payload_hash:
             return None
         try:
-            receipt = await self.wire.write(write.owner, payload, write.target, write.nonce)
+            writer = self.wire.write
+            if write.entity:
+                from .motion import Motion
+                writer = Motion.restore(self.wire, write.owner, write.target, write.nonce, write.entity).finish
+            receipt = await send_pages(writer, write.owner, payload, write.target, write.nonce, {}, lookup=self.wire.navigation)
             if receipt.state == "confirmed" and receipt.message_id:
                 return SendResult(success=True, message_id=receipt.message_id)
         except Exception:
@@ -482,6 +558,14 @@ class HfcAdapter(FeishuAdapter):
                 if slot.closed and slot.boundary == "approval" and not boundary:
                     slot.advance("approval")
                 payload = self._body(slot, content)
+                if not payload and content.strip():
+                    await self._close_preview(slot, "handoff")
+                    if not slot.closing or slot.handed_off:
+                        slot.native = True
+                        return await self._native_after_rejection(slot, content, digest(content), md)
+                if slot.closing and (not payload or slot.closing != digest(payload)):
+                    return SendResult(success=False, error="HFC6: conflicting terminal delivery",
+                                      raw_response={"delivery_uncertain": True})
                 if payload:
                     if not slot.closing or slot.closing == digest(payload):
                         result = await self._publish(slot, payload, content, stream_final=not ledgered and notified)
@@ -495,7 +579,62 @@ class HfcAdapter(FeishuAdapter):
                             return await self._native_after_rejection(slot, content, digest(payload), md)
                         return SendResult(success=False, error="HFC6: delivery not confirmed",
                                           raw_response={"delivery_uncertain": True})
-        return await super().send(chat_id, content, reply_to=reply_to, metadata=metadata)
+        kind = notice_kind(md) if not (scope or owner or retry or _bound("PLATFORM")) else None
+        style = self._current_style(chat_id) if kind else {}
+        if kind and kind in style.get("suppressed_notice_kinds", ()):
+            return SendResult(success=True)
+        result = await super().send(chat_id, content, reply_to=reply_to, metadata=metadata)
+        if kind and result.success and result.message_id and result.message_id.startswith("om_"):
+            self._timers.later(style.get("notice_ttl"), self.delete_message, chat_id, result.message_id)
+        return result
+
+    async def _close_preview(self, slot, reason):
+        # Never overwrite a committed or possibly committed terminal. An unused
+        # seed has no visible preview and must not allocate a message on cancel.
+        slot.stop_preview()
+        async with slot.lock:
+            if slot.closed or slot.closing or slot.handed_off:
+                return
+            slot.handed_off = True
+            if slot.pending:
+                await slot._write(slot.pending, self._preview_writer(slot))
+            if slot.message_id:
+                from .appearance import closure
+                try:
+                    writer = slot.motion.finish if slot.motion else self.wire.write
+                    await writer(slot.owner, closure(reason), slot.message_id, slot.nonce)
+                except Exception:
+                    pass
+            if reason != "handoff":
+                slot.closed = True
+                slot.closing = digest("closed:" + reason)
+
+    async def _deliver_attachments(self, *args, **kwargs):
+        native = super()._deliver_attachments
+        if len(args) >= 2 and callable(kwargs.get("record_delivery")):
+            event = args[0]
+            inbound = self._inbound.get()
+            if (inbound and inbound() is event and self._policy(event)[0].get("attachment_summary")
+                    and not event.internal and event.message_id == event.source.message_id
+                    and event.sender_id() and event.sender_id() == event.source.user_id
+                    and self._policy(event)[1] and self._final_delivery_adapter(event.source) is self):
+                from .attachments import observe
+                return await observe(native, self._send_raw_message, self._app_id, args, kwargs)
+        return await native(*args, **kwargs)
+
+    async def on_processing_complete(self, event, outcome):
+        try:
+            reason = getattr(outcome, "value", "")
+            for owner, slot in tuple(self.book.slots.items()):
+                if (owner.incoming != event.message_id
+                        or self._eligible(event, owner.session, owner.anchor) != owner):
+                    continue
+                if slot.closed:
+                    await notify_completion(self, slot, reason)
+                else:
+                    await self._close_preview(slot, reason)
+        finally:
+            await super().on_processing_complete(event, outcome)
 
     async def _native_after_rejection(self, slot, content, key, md):
         # A proven refusal is the only handoff here. The ordinary SDK path
@@ -552,6 +691,11 @@ class HfcAdapter(FeishuAdapter):
             response = super()._handle_approval_card_action(event=event, action_value=action_value, loop=loop)
             if getattr(response, "card", None) is not None:
                 state["hfc_replied"] = True
+                observer = state.get("hfc_observer")
+                if action_value["hermes_action"] == "deny" and observer:
+                    turn = observer[0]()
+                    if turn:
+                        turn.deny_click(observer[1])
                 review = state.get("hfc_review")
                 if review is not None:
                     card = receipt_card(review, action_value["hermes_action"])
@@ -562,6 +706,17 @@ class HfcAdapter(FeishuAdapter):
     async def _send_interactive_card(self, chat_id, card, metadata, failure_message, **kwargs):
         # Keep the options actually displayed, including Deny-only cards,
         # on the official prompt, without registering a second authority.
+        style = self._current_style(chat_id)
+        if style.get("forms") and kwargs.get("state_map") is self._clarify_state:
+            from .forms import project
+            extra = kwargs.get("extra_state") or {}
+            try:
+                projected = project(kwargs["state_id"], kwargs["session_key"], extra["question"])
+            except (ValueError, AttributeError, ImportError, KeyError, TypeError):
+                projected = None
+            if projected:
+                card, binding = projected
+                kwargs["extra_state"] = {**extra, **binding}
         if kwargs.get("state_map") is self._approval_state:
             actions = tuple(b["value"]["hermes_action"] for e in card.get("elements", [])
                             for b in e.get("actions", []) if "hermes_action" in b.get("value", {}))
@@ -570,22 +725,70 @@ class HfcAdapter(FeishuAdapter):
             if (prompt is not None and prompt.chat_id == chat_id and prompt.session_key == kwargs.get("session_key")
                     and prompt.request_id == extra.get("request_id")
                     and len(prompt.command) <= self._EA_CMD_BUDGET):
+                scope = CURRENT.get()
+                if scope and scope.adapter() is self and scope.turn:
+                    key = scope.turn.pending_tool()
+                    if key:
+                        extra["hfc_observer"] = (ref(scope.turn), key)
                 from gateway import approval_actor
                 from gateway.platforms import base
                 audience = verified_audience(prompt, self, getattr(base, "render_exec_approval", None),
                                              getattr(approval_actor, "request_audience_line", None))
                 if audience is not None:
+                    if style.get("approval_rule_hints"):
+                        from .display.approval_rule_hints import approval_rule_hint_line
+                        keys = getattr(prompt, "pattern_keys", None)
+                        if isinstance(keys, (list, tuple)):
+                            hint = approval_rule_hint_line(keys)
+                            if hint:
+                                audience = (audience + "\n" + hint).strip()
                     projection = approval_view(prompt, card, kwargs.get("state_id"), audience=audience,
                                                deadline=self._ea_deadline_line(), warning=self._EA_SMART_DENY_LINE)
                     if projection is not None:
                         card, extra["hfc_review"] = projection
             kwargs["extra_state"] = extra
-        return await super()._send_interactive_card(chat_id, card, metadata, failure_message, **kwargs)
+        result = await super()._send_interactive_card(chat_id, card, metadata, failure_message, **kwargs)
+        states = kwargs.get("state_map")
+        if result.success and (states is self._approval_state or states is self._clarify_state):
+            ident = kwargs.get("state_id")
+            self._timers.later(style.get("interaction_reminder"), self._remind, states, ident, result.message_id)
+        return result
+
+    async def _remind(self, states, ident, mid):
+        state = states.get(ident)
+        if not state or not mid or state.get("message_id") != mid or state.get("hfc_replied"):
+            return
+        if states is self._approval_state:
+            from approval.gate import list_gateway_approval_authority
+            if not state.get("request_id") or not any(
+                    row.get("request_id") == state["request_id"]
+                    for row in list_gateway_approval_authority(state["session_key"])):
+                return
+        else:
+            from tools.clarify_gateway import get_pending
+            entry = get_pending(ident)
+            if not entry or entry.session_key != state["session_key"]:
+                return
+        await super().send(state["chat_id"], "仍需你的选择，请在原卡片中处理。", reply_to=mid,
+                           metadata=state.get("thread_metadata"))
+
+    @classmethod
+    def _settled_clarify_card(cls, state, line, template):
+        if "hfc_entry" in state:
+            from .forms import settled_form
+            try:
+                return settled_form(state, line, template)
+            except (ValueError, TypeError, KeyError, AttributeError):
+                pass
+        return super()._settled_clarify_card(state, line, template)
 
     def _handle_clarify_card_action(self, *, event, action_value, loop):
         state = self._clarify_state.get(str(action_value.get("clarify_id") or ""))
         if not _issued_here(state, event):
             return self._card_response()
+        if "hfc_entry" in state:
+            from .forms import respond
+            return respond(self, event, state, action_value)
         return super()._handle_clarify_card_action(event=event, action_value=action_value, loop=loop)
 
     async def _send_exec_approval_prompt(self, prompt):

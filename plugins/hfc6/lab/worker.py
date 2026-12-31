@@ -84,7 +84,8 @@ def bootstrap():
     factory = entry.adapter_factory
     if provider == "hfc-feishu" and os.environ.get("HFC_LAB_SINGLE_LINE") == "1":
         assert isinstance(factory, partial)
-        assert factory.keywords == {"single_line": True, "mist": os.environ.get("HFC_LAB_MIST") == "1"}
+        assert factory.keywords["single_line"] and factory.keywords["mist"] == (os.environ.get("HFC_LAB_MIST") == "1")
+        assert factory.keywords["settings"]["card"]["layout"] in ("mist", "single_line")
         factory = factory.func
     official = importlib.import_module(factory.__mro__[int(provider == "hfc-feishu")].__module__)
     assert Path(official.__file__).resolve().is_relative_to(Path(os.environ["HERMES_HOME"]) / "plugins" / provider)
@@ -129,11 +130,11 @@ def bound(event):
         clear_session_vars(tokens)
 
 
-def click(adapter, button, who="member-a", chat=CHAT):
+def click(adapter, button, who="member-a", chat=CHAT, **fields):
     mid, value = button
     return adapter._on_webhook_card_action({"event": {
         "operator": {"open_id": who}, "context": {"open_chat_id": chat, "open_message_id": mid},
-        "action": {"value": value}}})
+        "action": {"value": value, **fields}}})
 
 
 class Native(unittest.IsolatedAsyncioTestCase):
@@ -267,6 +268,91 @@ class Native(unittest.IsolatedAsyncioTestCase):
 
 
 class Enhanced(Native):
+    async def test_interrupted_preview_is_closed_only_for_its_sender(self):
+        from gateway.platforms.event import ProcessingOutcome
+        from weakref import ref
+        event = event_for()
+        self.adapter._inbound.set(ref(event))
+        self.adapter._settings = {"card": {"streaming_mode": False}}
+        with bound(event):
+            frame = self.adapter.send_stream_frame
+            route = dict(chat_id=CHAT, turn_id="stream", reply_to=ROOT)
+            self.assertTrue(await frame("", **route))
+            self.assertTrue(await frame("draft", **route))
+            await self.im.wait_count(1)
+            await self.adapter.on_processing_complete(event_for("member-b"), ProcessingOutcome.CANCELLED)
+            self.assertEqual(self.im.answers(), ["draft"])
+            await self.adapter.on_processing_complete(event, ProcessingOutcome.CANCELLED)
+            await self.adapter.on_processing_complete(event, ProcessingOutcome.CANCELLED)
+            self.assertFalse(await frame("late", **route))
+        self.assertEqual(len(self.im.messages), 1)
+        card = json.loads(next(iter(self.im.messages.values())).content)
+        self.assertEqual(card["config"]["summary"]["content"], "已取消")
+        self.assertNotIn("draft", str(card))
+        self.assertEqual([k for k, _ in self.im.requests], ["send", "patch"])
+
+    async def test_group_override_and_native_fallback(self):
+        from weakref import ref
+        event = event_for()
+        self.adapter._inbound.set(ref(event))
+        self.adapter._settings = {"bindings": {"default_delivery": {"group": "native"}}}
+        with bound(event) as key:
+            self.assertFalse(await self.adapter.send_stream_frame("", chat_id=CHAT, turn_id="s", reply_to=ROOT))
+            result, _ = await self.adapter.send_final_ledgered(
+                event, key, "native text", dict(META), reply_to=ROOT)
+        self.assertTrue(result.success)
+        self.assertEqual(len(self.im.messages), 1)
+        self.assertEqual(next(iter(self.im.messages.values())).kind, "text")
+
+    async def test_media_summary_counts_official_callbacks_once(self):
+        from types import SimpleNamespace
+        from weakref import ref
+        event = event_for()
+        self.adapter._inbound.set(ref(event))
+        self.adapter._settings = {"card": {"attachment_summary": True}}
+        path = Path("media-summary.txt").resolve()
+        path.write_bytes(b"summary")
+        extracted = SimpleNamespace(images=[], media_files=[(str(path), False)], local_files=[],
+                                    staging_failed=False, force_document_attachments=True, pre_extract="")
+        results = []
+        with bound(event):
+            await self.adapter._deliver_attachments(event, extracted, dict(META),
+                    anything_sent=False, record_delivery=results.append)
+        self.assertEqual([r.success for r in results], [True])
+        self.assertEqual(self.im.uploads, [b"summary"])
+        messages = [json.loads(m.content)["text"] for m in self.im.messages.values() if m.kind == "text"]
+        self.assertEqual(messages, ["附件投递回执 · 确认 1 · 未确认 0"])
+
+    async def test_one_animated_card_sdk_and_terminal_close(self):
+        from weakref import ref
+        event = event_for(incoming="om_animation")
+        self.adapter._settings = {"card": {"streaming_mode": True}}
+        self.adapter._inbound.set(ref(event))
+        with bound(event):
+            consumer, task = self.stream()
+            consumer.on_delta("begin")
+            await self.im.wait_count(1)
+            await self.finish(consumer, task, " end")
+        self.assertEqual(len(self.im.messages), 1)
+        message = next(iter(self.im.messages.values()))
+        self.assertEqual(json.loads(message.content), {"type": "card", "data": {"card_id": "test_entity"}})
+        self.assertEqual([r[0] for r in self.im.entities], ["POST", "PATCH", "PUT"])
+        self.assertEqual([r[2]["sequence"] for r in self.im.entities[1:]], [1, 2])
+        self.assertIn("begin end", self.im.entities[-1][2]["card"]["data"])
+        self.assertTrue(message.threaded)
+
+    async def test_continuations_are_threaded_and_not_created_twice(self):
+        event = event_for(incoming="om_pages")
+        self.adapter._settings = {"card": {"over_limit": "segmented", "layout": "mist"}}
+        text = "\n\n".join(f"## 标题{i}\n" + "杉树" * 500 for i in range(15))
+        for _ in range(2):
+            result, _ = await self.adapter.send_final_ledgered(
+                event, build_session_key(event.source), text, dict(META), reply_to=ROOT)
+            self.assertTrue(result.success)
+        self.assertTrue(2 <= len(self.im.messages) <= 5)
+        self.assertTrue(all(m.threaded and m.anchor == ROOT for m in self.im.messages.values()))
+        self.assertEqual(sum(a.count("杉树") for a in self.im.answers()), 7500)
+
     async def test_layout_switch_replays_original_bytes_and_destination(self):
         from uuid import uuid4
         from gateway import delivery_ledger as ledger
@@ -760,6 +846,31 @@ class Enhanced(Native):
                     gate.withdraw_gateway_approval(key, rid, "session_closed")
                     await asyncio.wait_for(task, 4)
 
+    async def test_form_resolves_only_through_original_gateway(self):
+        self.adapter._settings = {"card": {"forms": True}}
+        with bound(event_for()) as key:
+            ident = "form-multi"
+            choices = ["red", "blue"]
+            clarify_gateway.register(ident, key, "colour", choices, multi_select=True)
+            sent = await self.adapter.send_clarify(CHAT, "colour", choices, ident, key, META)
+            self.assertTrue(sent.success)
+            def pick(body, action):
+                return next((sent.message_id, b["value"]) for b in buttons(body["card"]["data"])
+                            if b["value"].get("hermes_clarify_action") == action)
+            form = dict(hfc_multi=["1"], hfc_other="silver")
+            submit = self.im.button("hermes_clarify_action", "submit")
+            self.assertNotIn("card", click(self.adapter, submit, chat="foreign", form_value=form))
+            paused = click(self.adapter, self.im.button("hermes_clarify_action", "pause"))
+            renewed = click(self.adapter, pick(paused, "resume"))
+            self.assertNotIn("card", click(self.adapter, submit, form_value=form))
+            self.assertTrue(clarify_gateway.has_pending(key))
+            current = pick(renewed, "submit")
+            self.assertIn("card", click(self.adapter, current, form_value=form))
+            self.assertNotIn("card", click(self.adapter, current, form_value=form))
+            result = await asyncio.to_thread(clarify_gateway.wait_for_response, ident, 2)
+            self.assertEqual(json.loads(result), ["blue", "silver"])
+            self.assertFalse(clarify_gateway.has_pending(key))
+
     async def test_clarify_typed_other_and_multi_select(self):
         with bound(event_for()) as key:
             choices = ["red", "blue", "green"]
@@ -792,10 +903,13 @@ class Enhanced(Native):
 
     async def test_clarify_reopens_stream(self):
         with bound(event_for()) as key:
-            consumer, task = await self.prompt("Clarify")
             ident = "clarify-lab"
             choices = ["red", "blue"]
             clarify_gateway.register(ident, key, "colour", choices)
+            consumer, task = await self.prompt("Clarify")
+            preface = next(iter(self.im.messages.values())).content
+            self.assertNotIn("已完成", preface)
+            self.assertIn("状态更新", preface)
             result = await self.adapter.send_clarify(CHAT, "colour", choices, ident, key, META)
             self.assertTrue(result.success)
             btn = self.im.button("hermes_clarify_action", "1")

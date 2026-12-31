@@ -48,6 +48,30 @@ def _id(value):
     return value if type(value) is str and 0 < len(value) <= 256 and value.strip() else ""
 
 
+def _safe_detail(values, prior=""):
+    # Never render command/path values, strings from args or raw errors.
+    args = values.get("args")
+    parts = []
+    if isinstance(args, dict):
+        if args.get("background") is True:
+            parts.append("后台")
+        limit = args.get("limit")
+        if type(limit) is int and 0 < limit < 10_000_000:
+            parts.append(f"上限 {limit}")
+    if prior:
+        if "后台" in prior and "后台" not in parts:
+            parts.insert(0, "后台")
+        if "上限 " in prior and not any(p.startswith("上限 ") for p in parts):
+            parts.append(prior.split(" · ")[-1])
+    if values.get("status") in ("error", "blocked", "denied"):
+        reason = {"TimeoutError": "超时", "PermissionError": "权限不足",
+                  "FileNotFoundError": "文件不存在", "ConnectionError": "连接失败"}.get(
+                      values.get("error_type"))
+        if reason or values.get("status") in ("blocked", "denied"):
+            parts.append(reason or "已拒绝")
+    return " · ".join(parts)
+
+
 class Turn:
     """No model, callbacks, prompts, tool payloads or executor handles retained."""
 
@@ -59,7 +83,7 @@ class Turn:
         self.metrics = TurnMetrics(time.time())
         self.calls: dict[tuple[str, str], Step] = {}
         self.overflow = False
-        self.thinking = ""
+        self.thinking = self.quota = ""
         self.iteration = self.completed = 0
         self.only_tools = True
         self.sealed: Facts | None = None
@@ -114,6 +138,17 @@ class Turn:
         # Only counters and V5 metrics are consumed. Never inspect assistant_message,
         # response, headers, API base or the conversation history.
         metrics.observe_api(values)
+        self.quota = ""
+        # Only a snapshot on this exact API event with matching account and route.
+        usage = values.get("subscription_usage")
+        if (isinstance(usage, dict) and _id(values.get("account_id"))
+                and values["account_id"] == usage.get("account_id")
+                and usage.get("provider") == values.get("provider")
+                and usage.get("model") == values.get("model")
+                and isinstance(usage.get("windows"), list) and len(usage["windows"]) <= 2):
+            from .display.subscription_usage import uses_codex_subscription, format_subscription_usage
+            if uses_codex_subscription(values.get("model"), values.get("provider")):
+                self.quota = format_subscription_usage(usage)
         count = metric_count(values.get("api_call_count"))
         # A missing event, a gap, or even one character of model text makes
         # the native placeholder indistinguishable from a literal preamble.
@@ -136,6 +171,19 @@ class Turn:
             return (self.sealed is None and self.only_tools and self.completed > 0
                     and self.owner is not None and replace(owner, anchor=self.owner.anchor) == self.owner)
 
+    def pending_tool(self):
+        with self.lock:
+            pending = [k for k, step in self.calls.items() if step.status == "running"]
+            return pending[0] if len(pending) == 1 else None
+
+    def deny_click(self, key):
+        # Record only the button that the official adapter accepted. Hermes
+        # still establishes the outcome; no new resolution path lives here.
+        with self.lock:
+            step = self.calls.get(key)
+            if step and step.status == "running" and self.sealed is None:
+                self.calls[key] = replace(step, detail="已选拒绝")
+
     def _tool(self, kind, values):
         rid, call = _id(values.get("api_request_id")), _id(values.get("tool_call_id"))
         name = label(values.get("tool_name"), tool=True)
@@ -150,13 +198,16 @@ class Turn:
             self.overflow = True
             return False
         if kind == "on_tool_start":
-            self.calls[key] = Step(name, "running", started=time.time())
+            self.calls[key] = Step(name, "running", started=time.time(), detail=_safe_detail(values))
         else:
             status = _TERMINAL.get(values.get("status"))
             if not status:
                 return False
             duration = metric_count(values.get("duration_ms"))
-            self.calls[key] = Step(name, status, duration)
+            detail = _safe_detail(values, previous.detail if previous else "")
+            if previous and previous.detail == "已选拒绝" and status in ("failed", "cancelled"):
+                detail = "已选拒绝"
+            self.calls[key] = Step(name, status, duration, detail=detail)
         return True
 
     def snapshot(self, owner: Owner, *, final: bool = False) -> Facts | None:
@@ -165,13 +216,13 @@ class Turn:
                 return None
             if self.sealed is not None:
                 return self.sealed if final else None
-            tools = () if self.overflow else tuple(self.calls.values())
+            tools = tuple(self.calls.values())
             if not final:
                 # Redact the assembled window, never each fragment separately.
                 # The adapter also applies Hermes' own chat-egress policy.
                 thinking = mask_approval_scope(redact_diagnostic_text(self.thinking)).strip()
                 return Facts(tools if self.options.live_tools else (), thinking=thinking,
-                             live_summary=self.options.tools == "summary")
+                             live_summary=self.options.tools == "summary", overflow=self.overflow and self.options.live_tools)
             self.thinking = ""
             metrics = self.metrics
             if self.completed > len(metrics.request_ids):
@@ -181,11 +232,14 @@ class Turn:
             known = not metrics.route_mixed
             context = payload.get("context", {}) if known else {}
             model = label(payload.get("model")) if known else ""
+            rate = payload.get("rate", {}) if known else {}
             self.sealed = Facts(
                 tuple(replace(t, started=None) for t in tools), model,
                 label(payload.get("provider")) if model else "",
                 tokens.get("input_tokens"), tokens.get("output_tokens"),
                 context.get("used_tokens"), context.get("max_tokens") if "used_tokens" in context else None,
+                overflow=self.overflow, rate=rate.get("output_tps"), basis=rate.get("basis", ""),
+                quota=self.quota if known and model and self.completed == len(metrics.request_ids) else "",
             )
             return self.sealed
 
@@ -212,6 +266,8 @@ class Scope:
             if self.turn is None:
                 if kind != "pre_llm_call":
                     return
+                if callable(options):
+                    options = options(adapter, event)
                 self.turn = Turn(options)
             if self.turn.observe(*route, kind, values) and not self.pending:
                 self.pending = True
@@ -264,7 +320,17 @@ def register(ctx, config):
     if not accepts(resolve_display_setting, config, "feishu", "tool_progress"):
         return
 
-    options = Options.read(config, ctx.get_config("card", {}), resolve_display_setting)
+    def scoped_options(adapter, event):
+        style, enabled = adapter._policy(event)
+        if not enabled:
+            return Options()
+        # A reading preset alone must never opt into reasoning.
+        raw = adapter._settings
+        allowed = [raw, raw.get("profiles", {}).get(event.source.profile or "default", {})]
+        allowed += [scope.get("bots", {}).get(adapter._app_id, {}) for scope in allowed]
+        if not any(layer.get("card", {}).get("show_reasoning") is True for layer in allowed):
+            style["show_reasoning"] = False
+        return Options.read(config, style, resolve_display_setting)
 
     def observer(kind):
         def receive(**values):
@@ -273,12 +339,12 @@ def register(ctx, config):
             scope = CURRENT.get()
             if scope is not None:
                 try:
-                    scope.feed(kind, values, options)
+                    scope.feed(kind, values, scoped_options)
                 except Exception:
                     # Display failure cannot block inference, mutate a tool result
                     # or leak a payload into diagnostics.
                     return
         return receive
 
-    for kind in available_hooks(getattr(plugins, "VALID_HOOKS", None), options.reasoning):
+    for kind in available_hooks(getattr(plugins, "VALID_HOOKS", None), config["plugins"].get("stream_reasoning_deltas") is True):
         ctx.register_hook(kind, observer(kind))

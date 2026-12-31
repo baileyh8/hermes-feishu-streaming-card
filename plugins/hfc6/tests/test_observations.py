@@ -72,6 +72,32 @@ class ObservationTests(unittest.TestCase):
         info = self.turn.snapshot(self.owner, final=final)
         return self.view.render(text, seconds=4, phase="final" if final else "stream", info=info)
 
+    def test_clarify_boundary_does_not_seal_the_following_request(self):
+        self.api()
+        self.tool(tool_name="clarify")
+        self.assertEqual(self.turn.snapshot(self.owner).tools[0].status, "running")
+        self.tool("ok", tool_name="clarify")
+        self.api("more")
+        self.api("more")
+        self.tool("error", tool_name="clarify")
+        final = self.turn.snapshot(self.owner, final=True)
+        self.assertEqual(final.tools[0].status, "success")
+        self.assertEqual((final.input_tokens, final.output_tokens), (2400, 128))
+        self.api("late")
+        self.assertEqual(self.turn.snapshot(self.owner, final=True), final)
+
+    def test_deny_choice_is_only_an_annotation_and_cannot_override_hermes(self):
+        self.api()
+        self.tool()
+        self.turn.deny_click(self.turn.pending_tool())
+        self.assertEqual(self.turn.snapshot(self.owner).tools[0].status, "running")
+        self.tool("error")
+        result = self.turn.snapshot(self.owner, final=True)
+        self.assertEqual(result.tools[0].detail, "已选拒绝")
+        self.assertEqual(result.tools[0].status, "failed")
+        self.assertIn("已答复", self.view.render("ok", info=result, mist=True))
+        self.assertEqual(self.facts.Facts.load(result.dump()), result)
+
     def test_optional_observers_follow_the_available_events(self):
         select = self.obs.available_hooks
         self.assertEqual(select(None, True), self.obs.HOOKS)
@@ -279,7 +305,8 @@ class ObservationTests(unittest.TestCase):
         for i in range(self.facts.MAX_STEPS + 1):
             self.tool("ok", call=str(i))
         info = self.turn.snapshot(self.owner, final=True)
-        self.assertEqual(info.tools, ())
+        self.assertTrue(info.overflow)
+        self.assertEqual(len(info.tools), self.facts.MAX_STEPS)
         self.assertIsNone(info.input_tokens)
         self.assertNotIn("核对", self.body("不会截断的结论", final=True))
         self.assertNotIn("↑", self.body("不会截断的结论", final=True))
@@ -294,3 +321,33 @@ class ObservationTests(unittest.TestCase):
         result = self.body(text, final=True)
         self.assertIn("最后一个条目", result)
         self.assertNotIn("**清单", json.loads(result)["config"]["summary"]["content"])
+
+    def test_safe_fields_and_observed_rate(self):
+        self.api(api_duration=2)
+        self.api(api_duration=4)
+        self.tool("error", args={"path": "secret", "limit": 30, "background": True},
+                  error_type="TimeoutError", error_message="secret error")
+        info = self.turn.snapshot(self.owner, final=True)
+        self.assertEqual(info.rate, 32)
+        self.assertEqual(self.facts.Facts.load(info.dump()), info)
+        self.assertNotIn(b"secret", info.dump())
+        raw = self.view.render("ok", info=info, style={"layout": "mist", "footer_fields": ["output_rate"]})
+        self.assertIn("32 tok/s", raw)
+        self.assertIn("超时", raw)
+        self.assertNotIn("secret", raw)
+
+    def test_safe_start_args_survive_a_sparse_tool_finish(self):
+        self.api()
+        self.tool(args={"background": True, "limit": 20, "path": "secret"})
+        self.tool("error", error_type="TimeoutError")
+        facts = self.turn.snapshot(self.owner, final=True)
+        self.assertEqual(facts.tools[0].detail, "后台 · 上限 20 · 超时")
+        self.assertEqual(self.facts.Facts.load(facts.dump()), facts)
+
+    def test_quota_requires_an_exact_subscription_account(self):
+        route = dict(model="gpt-5", provider="openai-codex", account_id="account")
+        usage = dict(route, windows=[dict(label="primary", used_percent=14)])
+        self.api(**route, subscription_usage=usage)
+        self.assertEqual(self.turn.quota, "limit 86%")
+        self.api("another", **route, subscription_usage=dict(usage, account_id="other"))
+        self.assertFalse(self.turn.snapshot(self.owner, final=True).quota)

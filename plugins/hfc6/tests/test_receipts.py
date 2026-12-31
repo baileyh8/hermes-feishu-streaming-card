@@ -169,3 +169,24 @@ class ReceiptTests(unittest.TestCase):
         self.db.rename(outside / "test")
         self.db.symlink_to(outside / "test")
         self.assertIsNone(self.get())
+
+    def test_stamped_style_survives_changed_layout(self):
+        style = {"layout": "mist", "footer_fields": ["context"], "over_limit": "segmented"}
+        self.write = replace(self.write, style=style)
+        self.assertTrue(self.remember())
+        self.assertIsNone(self.get())
+        self.assertIsNone(self.get(project_style=lambda *args: "wrong"))
+        self.assertEqual(self.get(project_style=lambda sec, info, frozen: self.args["payload"] if frozen == style else None).style, style)
+
+    def test_motion_is_bound_to_same_target_and_sequence(self):
+        self.write = replace(self.write, style={"streaming_mode": True}, entity=("card-id_1", 31, True))
+        self.assertTrue(self.remember())
+        self.assertIsNone(self.get())
+        read = self.get(project_style=lambda *args: self.args["payload"])
+        self.assertEqual(read.entity, self.write.entity)
+        self.assertEqual(read.target, "om_outgoing")
+        for entity in (("other", -1, False), ("bad/id", 4, True), ("card", True, True), ("card", 1, "on")):
+            with self.assertRaises(ValueError):
+                _ = replace(self.write, entity=entity).stamp
+        with self.assertRaises(ValueError):
+            _ = replace(self.write, target="").stamp
