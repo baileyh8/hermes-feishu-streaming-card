@@ -262,7 +262,7 @@ class Native(unittest.IsolatedAsyncioTestCase):
         for verdict in (False, None, True):
             with self.subTest(verdict=verdict):
                 self.adapter.set_authorization_check(
-                    None if verdict is None else lambda *_: verdict)
+                    None if verdict is None else lambda *_, verdict=verdict: verdict)
                 state = {"chat_id": chat}
                 states = {1: state}
                 outcome = stock.validate_card_action(
@@ -428,7 +428,7 @@ class Native(unittest.IsolatedAsyncioTestCase):
                 received.clear()
                 started, release = asyncio.Event(), asyncio.Event()
 
-                async def download(**_):
+                async def download(*, started=started, release=release, **_):
                     started.set()
                     await release.wait()
                     return "photo.jpg", "image/jpeg"
