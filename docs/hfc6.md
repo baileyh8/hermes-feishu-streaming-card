@@ -30,11 +30,11 @@
 | [v6.3.0 发布页](https://github.com/baileyh8/hermes-feishu-streaming-card/releases/tag/v6.3.0) | 一个 ZIP 适用于接口兼容的 Hermes。v6.0.0 的原始 ZIP 仍限定 1.0.4 |
 | [当前分支构建](../plugins/hfc6/README.md) | 同一份 ZIP 可以在接口兼容的 Hermes 上加载。插件检查实际用到的接口，没有 Hermes 版本白名单。使用构建生成的配套校验文件 |
 
-v6.3.0 的参考隔离验收宿主为最新正式 Hermes 1.1.2，实际结果见本版发行说明。版本号仅用于记录测试范围。关键接口不兼容时插件拒绝注册，按下文回退到官方入口。缺少可选展示事件时省略相关信息。文件写入预览、审批人范围按 Hermes 的原始请求核对，不能完整呈现就保留官方卡片。详见 [6.1 功能与限制](plans/hfc-6.1.0.md)。
+v6.3.0 已通过最新正式 Hermes 1.1.3 的隔离 Gateway 验收；此前候选也在 Hermes 1.1.2 上通过。实际结果见本版发行说明。版本号仅用于记录测试范围。关键接口不兼容时插件拒绝注册，按下文回退到官方入口。缺少可选展示事件时省略相关信息。文件写入预览、审批人范围按 Hermes 的原始请求核对，不能完整呈现就保留官方卡片。详见 [6.1 功能与限制](plans/hfc-6.1.0.md)。
 
 ## 先准备独立测试环境
 
-- 包内带官方飞书插件 2.2.5 的运行代码。本版参考测试环境使用 Hermes 1.1.2 配 `lark-oapi 1.9.0`。历史宿主的验证记录仍在历史发行说明中。平台插件需要在 Hermes 进程内运行，`plugins.isolation: host` 不支持平台注册。不要为此降低共享环境的隔离等级。
+- 包内带官方飞书插件 2.2.5 的运行代码。本版最新稳定验收环境使用 Hermes 1.1.3 配 `lark-oapi 1.9.0`。历史宿主的验证记录仍在历史发行说明中。平台插件需要在 Hermes 进程内运行，`plugins.isolation: host` 不支持平台注册。不要为此降低共享环境的隔离等级。
 - 下文用独立测试机或独立系统账户，专用根目录为 `$HOME/.hermes-hfc6-test`，选择该根目录的 `default` profile。使用未被其他 Gateway 占用的测试应用。只换 profile 仍可能接入已有宿主 Gateway，同一应用的并行长连接还可能分走消息。没有独立环境时，先不要启动下面的 Gateway。
 - 先给测试环境配置可用的模型。首次配置机器人时，运行下方的 `gateway setup`，选择 Feishu，跳过常驻服务安装。已有可用的测试机器人就跳过这一步。按[官方飞书指南](https://github.com/NousResearch/hermes-official-plugins/tree/d03e252e8e5a3f6d0ab5816e1023a74f5b91f2e5/feishu)设置事件订阅和卡片回调。凭据 `FEISHU_APP_ID` 与 `FEISHU_APP_SECRET` 只存测试环境，核对 `FEISHU_ALLOWED_USERS` 和群规则。确认当前终端没有继承生产凭据。
 
