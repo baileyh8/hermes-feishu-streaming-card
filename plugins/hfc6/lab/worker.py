@@ -219,6 +219,311 @@ class Native(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(all(m.threaded for m in self.im.messages.values()))
         self.assertEqual(self.im.link.links, 0)
 
+    async def test_group_card_operator_obeys_current_group_rule(self):
+        from dataclasses import replace
+        stock = importlib.import_module(type(self.adapter).__mro__[int(provider == "hfc-feishu")].__module__)
+        for policy in ("allowlist", "blacklist", "disabled", "admin_only"):
+            with self.subTest(policy=policy):
+                self.adapter._group_rules[CHAT] = replace(
+                    self.adapter._group_rules["lab_group"], policy=policy,
+                    allowlist={"member-a", "member-c"}, blacklist={"member-b"})
+                self.adapter._allowed_group_users.update({"member-b", "member-c"})
+                actor = SimpleNamespace(open_id="member-b", user_id=None, union_id=None)
+                event = SimpleNamespace(operator=actor, context=SimpleNamespace(open_chat_id=CHAT))
+                state = {"chat_id": CHAT}
+                self.assertFalse(self.adapter._allow_group_message(actor, CHAT))
+                self.assertIsNone(stock.validate_card_action(
+                    self.adapter, event=event, state=state, label="approval", ident=1))
+                states = {1: state}
+                self.assertIsNone(stock.pop_validated_prompt_state(
+                    self.adapter, states=states, ident=1, label="Approval", open_id="member-b",
+                    chat_id=CHAT, unauthorized_fmt="%s %s", operator_repr="member-b"))
+                self.assertIs(states[1], state)
+                permitted = "member-c" if policy in ("allowlist", "blacklist") else "member-a"
+                if permitted == "member-c":
+                    self.assertNotIn(permitted, self.adapter._admins)
+                event.operator = SimpleNamespace(open_id=permitted, user_id=None, union_id=None)
+                self.assertTrue(self.adapter._allow_group_message(event.operator, CHAT))
+                self.assertIsNotNone(stock.validate_card_action(
+                    self.adapter, event=event, state=state, label="approval", ident=1))
+                self.assertIs(stock.pop_validated_prompt_state(
+                    self.adapter, states=states, ident=1, label="Approval", open_id=permitted,
+                    chat_id=CHAT, unauthorized_fmt="%s %s", operator_repr=permitted), state)
+                self.assertFalse(states)
+
+    async def test_named_group_operator_needs_gateway_confirmation(self):
+        stock = importlib.import_module(type(self.adapter).__mro__[int(provider == "hfc-feishu")].__module__)
+        named = "member-b"
+        self.assertNotIn(named, self.adapter._admins)
+        self.assertNotIn(named, self.adapter._allowed_group_users)
+        chat = "lab_group"
+        actor = SimpleNamespace(open_id=named, user_id=None, union_id=None)
+        event = SimpleNamespace(operator=actor, context=SimpleNamespace(open_chat_id=chat))
+        for verdict in (False, None, True):
+            with self.subTest(verdict=verdict):
+                self.adapter.set_authorization_check(
+                    None if verdict is None else lambda *_, verdict=verdict: verdict)
+                state = {"chat_id": chat}
+                states = {1: state}
+                outcome = stock.validate_card_action(
+                    self.adapter, event=event, state=state, label="approval", ident=1)
+                if verdict is True:
+                    self.assertIsNotNone(outcome)
+                else:
+                    self.assertIsNone(outcome)
+                settled = stock.pop_validated_prompt_state(
+                    self.adapter, states=states, ident=1, label="Approval", open_id=named,
+                    chat_id=chat, unauthorized_fmt="%s %s", operator_repr=named)
+                if verdict is True:
+                    self.assertIs(settled, state)
+                    self.assertFalse(states)
+                else:
+                    self.assertIsNone(settled)
+                    self.assertIs(states[1], state)
+
+    async def test_named_group_operator_revocation_preserves_original_approval(self):
+        from unittest.mock import patch
+        from dataclasses import replace
+
+        actor = "member-b"
+        event = event_for(actor)
+        key = build_session_key(event.source)
+        self.adapter._group_rules[CHAT] = replace(
+            self.adapter._group_rules["lab_group"], policy="allowlist", allowlist={actor})
+        self.adapter._chat_info_cache[CHAT] = {"name": "lab", "type": "group"}
+        self.assertNotIn(actor, self.adapter._admins)
+        self.assertNotIn(actor, self.adapter._allowed_group_users)
+        loop = asyncio.get_running_loop()
+        published = loop.create_future()
+
+        def notify(data):
+            loop.call_soon_threadsafe(published.set_result, data["request_id"])
+
+        queued, checks = [], []
+        verdict = True
+
+        def authorize(user, chat_type, chat_id):
+            checks.append((user, chat_type, chat_id))
+            return verdict if (user, chat_type, chat_id) == (actor, "group", CHAT) else False
+
+        def hold(loop, coro):
+            queued.append(coro)
+            return True
+
+        with bound(event):
+            waiting = asyncio.create_task(asyncio.to_thread(
+                gateway_wait._await_gateway_decision, key, notify,
+                {"command": "lab display only", "description": "offline", "pattern_key": "lab",
+                 "allow_permanent": False, "allow_session": False}))
+            rid = await asyncio.wait_for(published, 5)
+            try:
+                result = await self.adapter.send_exec_approval(
+                    CHAT, "lab display only", key, metadata=META, request_id=rid,
+                    allow_permanent=False, allow_session=False)
+                self.assertTrue(result.success)
+                button = self.im.button("hermes_action", "approve_once")
+                ident = button[1]["approval_id"]
+                state = self.adapter._approval_state[ident]
+                self.assertEqual(state["request_id"], rid)
+                with patch.object(self.adapter, "_submit_on_loop", side_effect=hold):
+                    # The genuine SDK handler schedules the genuine async resolver;
+                    # hold only its scheduling boundary to change the policy first.
+                    for revoke in ("deny", "missing"):
+                        self.adapter.set_authorization_check(authorize)
+                        verdict = True
+                        self.assertIn("card", click(self.adapter, button, who=actor))
+                        self.assertEqual(len(queued), 1)
+                        self.assertFalse(waiting.done())
+                        verdict = False
+                        if revoke == "missing":
+                            self.adapter.set_authorization_check(None)
+                        await asyncio.wait_for(queued.pop(), 5)
+                        self.assertIs(self.adapter._approval_state[ident], state)
+                        self.assertEqual(state["request_id"], rid)
+                        self.assertEqual([e["request_id"] for e in gate.list_gateway_approval_authority(key)], [rid])
+                        self.assertFalse(waiting.done())
+                        self.assertEqual(gate.pending_gateway_approval_count(), 1)
+                    verdict = True
+                    self.adapter.set_authorization_check(authorize)
+                    self.assertIn("card", click(self.adapter, button, who=actor))
+                    self.assertEqual(len(queued), 1)
+                    self.assertEqual(set(checks), {(actor, "group", CHAT)})
+                    self.assertGreaterEqual(len(checks), 4)
+                    await asyncio.wait_for(queued.pop(), 5)
+                    decision = await asyncio.wait_for(asyncio.shield(waiting), 5)
+                    self.assertEqual(decision["choice"], "once")
+                    self.assertNotIn(ident, self.adapter._approval_state)
+                    self.assertNotIn("card", click(self.adapter, button, who=actor))
+                    self.assertFalse(queued)
+                    self.assertEqual(gate.pending_gateway_approval_count(), 0)
+            finally:
+                for coro in queued:
+                    coro.close()
+                if not waiting.done():
+                    gate.withdraw_gateway_approval(key, rid, "session_closed")
+                    await asyncio.wait_for(waiting, 4)
+
+    async def test_photo_text_order_preserves_sender_and_does_not_wait_for_download(self):
+        from unittest.mock import AsyncMock
+
+        adapter = self.adapter
+        self.addAsyncCleanup(adapter.cancel_background_tasks)
+        adapter._allow_all_dm = True
+        adapter._text_batch_delay_seconds = 0.01
+        # Slow enough to prove delivery is due to the correct flush, not timer expiry.
+        adapter._media_batch_delay_seconds = 30
+        adapter.get_chat_info = AsyncMock(return_value={"name": "DM", "type": "dm"})
+        adapter._resolve_sender_profile = AsyncMock(
+            side_effect=lambda sender_id, **_: {
+                "user_id": sender_id.open_id, "user_name": "lab", "user_id_alt": None})
+        received = []
+        signal = asyncio.Event()
+
+        async def handle(event):
+            received.append((event.sender_id(), event.text or event.message_type.value))
+            signal.set()
+
+        async def wait_for_count(count):
+            while len(received) < count:
+                await asyncio.wait_for(signal.wait(), 3)
+                signal.clear()
+
+        def inbound(case, kind, content, sender="photo-owner"):
+            ident = f"om_order_{sys.argv[2]}_{case}_{kind}"
+            msg = SimpleNamespace(message_id=ident, chat_type="p2p", chat_id=CHAT,
+                                  message_type=kind, content=json.dumps(content), mentions=[])
+            return SimpleNamespace(event=SimpleNamespace(
+                message=msg, sender=SimpleNamespace(sender_type="user",
+                                                     sender_id=SimpleNamespace(open_id=sender))))
+
+        async def flush_remaining():
+            for key in list(adapter._pending_media_batches):
+                task = adapter._pending_media_batch_tasks.pop(key, None)
+                if task is not None:
+                    task.cancel()
+                    await asyncio.gather(task, return_exceptions=True)
+                await adapter._flush_media_batch_now(key)
+
+        adapter.handle_message = handle
+        adapter._download_feishu_image = AsyncMock(return_value=("photo.jpg", "image/jpeg"))
+        await adapter._handle_message_event_data(inbound("ready", "image", {"image_key": "img_ready"}))
+        self.assertTrue(adapter._pending_media_batches)
+        self.assertFalse(received)
+        await adapter._handle_message_event_data(inbound("ready", "text", {"text": "explain"}))
+        await wait_for_count(2)
+        self.assertEqual(received, [("photo-owner", "photo"), ("photo-owner", "explain")])
+        self.assertFalse(adapter._pending_media_batches)
+
+        received.clear()
+        await adapter._handle_message_event_data(inbound("other", "image", {"image_key": "img_other"}))
+        await adapter._handle_message_event_data(inbound("other", "text", {"text": "hello"}, "other"))
+        await wait_for_count(1)
+        self.assertEqual(received, [("other", "hello")])
+        self.assertTrue(adapter._pending_media_batches)
+        await flush_remaining()
+        self.assertEqual(received[-1], ("photo-owner", "photo"))
+
+        for case, text in (("slow", "still there?"), ("command", "/stop")):
+            with self.subTest(case=case):
+                received.clear()
+                started, release = asyncio.Event(), asyncio.Event()
+
+                async def download(*, started=started, release=release, **_):
+                    started.set()
+                    await release.wait()
+                    return "photo.jpg", "image/jpeg"
+
+                adapter._download_feishu_image = download
+                photo = asyncio.create_task(adapter._handle_message_event_data(
+                    inbound(case, "image", {"image_key": "img_slow"})))
+                try:
+                    await asyncio.wait_for(started.wait(), 3)
+                    await asyncio.wait_for(adapter._handle_message_event_data(
+                        inbound(case, "text", {"text": text})), 3)
+                    await wait_for_count(1)
+                    self.assertEqual(received, [("photo-owner", text)])
+                finally:
+                    release.set()
+                    await asyncio.wait_for(photo, 3)
+                await flush_remaining()
+                self.assertEqual(received[-1], ("photo-owner", "photo"))
+
+    async def test_shared_topic_media_timer_and_text_interleave_once(self):
+        from dataclasses import replace
+        from unittest.mock import AsyncMock
+
+        adapter = self.adapter
+        adapter.config.extra.update(group_sessions_per_user=False, thread_sessions_per_user=False)
+        adapter._group_rules[CHAT] = replace(
+            adapter._group_rules["lab_group"], policy="allowlist", allowlist={"member-b", "member-c"})
+        adapter._text_batch_delay_seconds = 0.01
+        adapter._media_batch_delay_seconds = 30
+        adapter.get_chat_info = AsyncMock(return_value={"name": "lab", "type": "group"})
+        adapter._resolve_sender_profile = AsyncMock(
+            side_effect=lambda sender_id, **_: {
+                "user_id": sender_id.open_id, "user_name": "lab", "user_id_alt": None})
+        adapter._download_feishu_image = AsyncMock(return_value=("photo.jpg", "image/jpeg"))
+        self.addAsyncCleanup(adapter.cancel_background_tasks)
+        received, keys = [], []
+        signal, entered, release = asyncio.Event(), asyncio.Event(), asyncio.Event()
+
+        async def handle(event):
+            if event.message_id.endswith("race-image"):
+                entered.set()
+                await release.wait()
+            received.append((event.source.thread_id, event.sender_id(), event.text or event.message_type.value))
+            keys.append(adapter._event_session_key(event))
+            signal.set()
+
+        async def wait_count(count):
+            while len(received) < count:
+                await asyncio.wait_for(signal.wait(), 3)
+                signal.clear()
+
+        def inbound(case, kind, sender, content):
+            msg = SimpleNamespace(message_id=f"om_topic_{sys.argv[2]}_{case}-{kind}", chat_type="group",
+                                  chat_id=CHAT, thread_id=THREAD, message_type=kind,
+                                  content=json.dumps(content), mentions=[])
+            return SimpleNamespace(event=SimpleNamespace(
+                message=msg, sender=SimpleNamespace(sender_type="user",
+                                                     sender_id=SimpleNamespace(open_id=sender))))
+
+        async def receive(*args):
+            await asyncio.wait_for(adapter._handle_message_event_data(inbound(*args)), 3)
+
+        adapter.handle_message = handle
+        await receive("shared", "image", "member-b", {"image_key": "img_shared"})
+        self.assertEqual(len(adapter._pending_media_batches), 1)
+        await receive("shared", "text", "member-c", {"text": "other"})
+        await wait_count(1)
+        self.assertEqual(received, [(THREAD, "member-c", "other")])
+        self.assertEqual(len(adapter._pending_media_batches), 1)
+        await receive("shared-owner", "text", "member-b", {"text": "owner"})
+        await wait_count(3)
+        self.assertEqual(received, [
+            (THREAD, "member-c", "other"), (THREAD, "member-b", "photo"), (THREAD, "member-b", "owner")])
+        self.assertEqual(len(set(keys)), 1)
+        self.assertFalse(adapter._pending_media_batches)
+
+        # Let the actual debounce task take ownership and enter the real chat
+        # guard before a subsequent text arrives. The text must not claim or
+        # deliver that already-dispatched photo again.
+        received.clear()
+        keys.clear()
+        adapter._media_batch_delay_seconds = 0
+        await receive("race", "image", "member-b", {"image_key": "img_race"})
+        await asyncio.wait_for(entered.wait(), 3)
+        try:
+            self.assertFalse(adapter._pending_media_batches)
+            await receive("race", "text", "member-b", {"text": "after"})
+            self.assertFalse(received)
+        finally:
+            release.set()
+        await wait_count(2)
+        self.assertEqual(received, [(THREAD, "member-b", "photo"), (THREAD, "member-b", "after")])
+        self.assertEqual(len(set(keys)), 1)
+        self.assertFalse(adapter._pending_media_batches)
+
     async def test_original_sender_and_topic(self):
         result = await self.adapter.send(CHAT, "normal", reply_to=ROOT, metadata=META)
         self.assertTrue(result.success, result.error)
@@ -680,7 +985,7 @@ class Enhanced(Native):
         self.assertTrue(await asyncio.wait_for(ack[0], 5))
         return consumer, task
 
-    async def approval(self, choice, channel="direct"):
+    async def approval(self, choice, channel="direct", actor="member-a"):
         from gateway.config import GatewayConfig, StreamingConfig
         from gateway.display_config import resolve_display_setting
         from gateway.run import GatewayRunner
@@ -688,7 +993,7 @@ class Enhanced(Native):
         from gateway.session import SessionContext
         from gateway.turn_context import TurnContext
 
-        event = event_for()
+        event = event_for(actor)
         source = event.source
         key = build_session_key(source)
         runner = GatewayRunner(GatewayConfig(
@@ -737,27 +1042,56 @@ class Enhanced(Native):
                 self.assertNotIn("hfc_action", issued)
                 self.assertEqual({b["value"]["hermes_action"] for b in buttons(json.loads(issued))},
                                  {"approve_once", "deny"})
+                # A globally admitted member still cannot answer a prompt in a restricted group.
+                from dataclasses import replace
+                denied = "member-c"
+                self.adapter._group_rules[CHAT] = replace(
+                    self.adapter._group_rules["lab_group"], policy="allowlist", allowlist={actor})
+                self.adapter._allowed_group_users.update({actor, denied})
+                self.assertNotIn(denied, self.adapter._admins)
+                self.assertIn(denied, self.adapter._allowed_group_users)
+                self.assertFalse(self.adapter._allow_group_message(SimpleNamespace(open_id=denied), CHAT))
+                if actor != "member-a":
+                    self.assertNotIn(actor, self.adapter._admins)
+                    self.assertTrue(self.adapter._allow_group_message(SimpleNamespace(open_id=actor), CHAT))
+                ident = btn[1]["approval_id"]
+                pending = self.adapter._approval_state[ident]
+                self.assertEqual(pending["request_id"], rid)
+                # Both the synchronous SDK callback and the actual asynchronous
+                # resolver must reject a group-denied actor without consuming the real handle.
+                self.assertNotIn("card", click(self.adapter, btn, who=denied))
+                await asyncio.sleep(0)
+                self.assertFalse(waiting.done())
+                self.assertIs(self.adapter._approval_state[ident], pending)
+                await self.adapter._resolve_approval(
+                    approval_id=ident, choice="once" if choice == "approve_once" else "deny",
+                    user_name=denied, open_id=denied, chat_id=CHAT, actor_id=denied)
+                self.assertIs(self.adapter._approval_state[ident], pending)
+                self.assertEqual(pending["request_id"], rid)
+                self.assertEqual([e["request_id"] for e in gate.list_gateway_approval_authority(key)], [rid])
+                self.assertFalse(waiting.done())
+                self.assertEqual(gate.pending_gateway_approval_count(), 1)
                 click(self.adapter, btn, who="not-admitted")
-                click(self.adapter, btn, chat="other")
+                click(self.adapter, btn, who=actor, chat="other")
                 spoof = ("om_another_card", btn[1])
-                self.assertNotIn("card", click(self.adapter, spoof))
+                self.assertNotIn("card", click(self.adapter, spoof, who=actor))
                 hidden = (btn[0], {**btn[1], "hermes_action": "approve_always"})
-                self.assertNotIn("card", click(self.adapter, hidden))
+                self.assertNotIn("card", click(self.adapter, hidden, who=actor))
                 self.assertFalse(waiting.done())
                 if channel == "direct":
-                    response = click(self.adapter, btn)
+                    response = click(self.adapter, btn, who=actor)
                 else:
                     from transports import deliver_action
-                    response = await deliver_action(self.adapter, btn, CHAT, "member-a", channel)
+                    response = await deliver_action(self.adapter, btn, CHAT, actor, channel)
                 self.assertIn("card", response)
                 self.assertIn("选择已记录", str(response["card"]))
                 self.assertNotIn("hermes_action", str(response["card"]))
                 # The first resolver has been scheduled but cannot have run on
                 # this loop yet. A competing click cannot present a second result.
                 other = "approve_once" if choice == "deny" else "deny"
-                self.assertNotIn("card", click(self.adapter, self.im.button("hermes_action", other)))
+                self.assertNotIn("card", click(self.adapter, self.im.button("hermes_action", other), who=actor))
                 decision = await asyncio.wait_for(asyncio.shield(waiting), 5)
-                self.assertNotIn("card", click(self.adapter, btn))
+                self.assertNotIn("card", click(self.adapter, btn, who=actor))
             finally:
                 if not waiting.done():
                     gate.withdraw_gateway_approval(key, rid, "session_closed")
@@ -774,7 +1108,7 @@ class Enhanced(Native):
         self.assertEqual(len(self.im.messages), 3)
 
     async def test_approval_then_buffered_answer(self):
-        await self.approval("approve_once")
+        await self.approval("approve_once", actor="member-b")
 
     async def test_signed_http_approval_and_continuation(self):
         await self.approval("approve_once", "webhook")

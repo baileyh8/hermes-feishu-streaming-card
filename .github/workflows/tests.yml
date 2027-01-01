@@ -100,7 +100,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
-      HFC_FEISHU_COMMIT: 476032dffe67297f35f9fed6e2e9ab001b71d1fd
+      HFC_FEISHU_COMMIT: d03e252e8e5a3f6d0ab5816e1023a74f5b91f2e5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -113,7 +113,7 @@ jobs:
       - name: Test native plugin without site packages
         shell: bash
         run: (cd plugins/hfc6 && python -B -S -m unittest discover -s tests)
-      - name: Fetch pinned official Feishu 2.1.5 sources
+      - name: Fetch pinned official Feishu 2.2.5 sources
         shell: bash
         run: |
           set -euo pipefail

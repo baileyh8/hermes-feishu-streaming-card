@@ -280,7 +280,7 @@ def test_native_plugin_release_verifies_the_same_pinned_inputs_and_uploads_only_
     assert package["needs"] == ["resolve-release", "release-gate"]
     for job in (tests["native-plugin"], package):
         pin = job["env"]["HFC_FEISHU_COMMIT"]
-        assert pin == "476032dffe67297f35f9fed6e2e9ab001b71d1fd"
+        assert pin == "d03e252e8e5a3f6d0ab5816e1023a74f5b91f2e5"
         commands = "\n".join(step.get("run", "") for step in job["steps"])
         assert "https://github.com/NousResearch/hermes-official-plugins.git" in commands
         assert 'fetch --no-tags --depth=1' in commands
@@ -414,8 +414,8 @@ def test_official_actions_are_sha_pinned_to_node24_capable_releases():
         "actions/setup-python": "6d4fd22b20465ccc0f7354476588e8df7c9ca0e0",
         "actions/upload-artifact": "cf430e030ddbb5b0abf93d22962f4752f3646cd9",
         "actions/download-artifact": "9000827ccba6bdab643e8b6fd33ac0654aef8333",
-        "github/codeql-action/init": "915412ff23e8b7659517e607487dbeae018f2934",
-        "github/codeql-action/analyze": "915412ff23e8b7659517e607487dbeae018f2934",
+        "github/codeql-action/init": "536ab0cf61cdc964bbc218ac93b5274e7c297b2c",
+        "github/codeql-action/analyze": "536ab0cf61cdc964bbc218ac93b5274e7c297b2c",
     }
     workflow_paths = sorted((ROOT / ".github" / "workflows").glob("*.yml"))
 
