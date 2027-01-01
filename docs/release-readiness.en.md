@@ -2,7 +2,7 @@
 
 ## Current candidate
 
-This branch targets `6.2.1`. The Feishu 2.2.3 runtime is pinned; group-policy regression and the core six-phase isolation checks passed on both reference hosts with the pin-only candidate. Full Gateway, exact final-release CI and publication are separate gates. See [release notes](release-notes-v6.2.1.md#english-summary).
+This branch targets `6.2.2`. Feishu 2.2.5 is pinned; the local isolated candidate passed the six phases, inbound ordering and authorization controls on Hermes 1.1.2. Hermes 1.0.4, full Gateway, exact final CI and publication remain separate gates. See [release notes](release-notes-v6.2.2.md#english-summary).
 
 [6.2.0 historical host compatibility and validation scope (Chinese)](plans/hfc-6.2.0.md)
 

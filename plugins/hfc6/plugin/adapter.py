@@ -734,6 +734,20 @@ class HfcAdapter(FeishuAdapter):
                         return self._card_response(card)
             return response
 
+    async def _resolve_approval(self, approval_id, choice, user_name, **kwargs):
+        # Upstream rechecks authorization on the loop before consuming the
+        # original prompt. A permission change after the callback must not
+        # leave HFC's inline-response guard permanently latched.
+        state = self._approval_state.get(approval_id)
+        await super()._resolve_approval(approval_id, choice, user_name, **kwargs)
+        if state is not None and self._approval_state.get(approval_id) is state:
+            lock = state.get("hfc_reply_lock")
+            if lock is not None:
+                with lock:
+                    if (self._approval_state.get(approval_id) is state
+                            and state.get("request_id") in (host.approval_ids(state["session_key"]) or ())):
+                        state["hfc_replied"] = False
+
     async def _send_interactive_card(self, chat_id, card, metadata, failure_message, **kwargs):
         # Keep the options actually displayed, including Deny-only cards,
         # on the official prompt, without registering a second authority.

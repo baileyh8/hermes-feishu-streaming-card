@@ -280,7 +280,7 @@ def test_native_plugin_release_verifies_the_same_pinned_inputs_and_uploads_only_
     assert package["needs"] == ["resolve-release", "release-gate"]
     for job in (tests["native-plugin"], package):
         pin = job["env"]["HFC_FEISHU_COMMIT"]
-        assert pin == "565f6b52e901fde599e74d33c45040fb295edd10"
+        assert pin == "d03e252e8e5a3f6d0ab5816e1023a74f5b91f2e5"
         commands = "\n".join(step.get("run", "") for step in job["steps"])
         assert "https://github.com/NousResearch/hermes-official-plugins.git" in commands
         assert 'fetch --no-tags --depth=1' in commands
