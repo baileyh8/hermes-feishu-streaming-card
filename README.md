@@ -55,7 +55,7 @@ https://github.com/baileyh8/hermes-feishu-streaming-card/blob/v6.3.0/docs/hfc6.m
 
 [下载原生插件 ZIP](https://github.com/baileyh8/hermes-feishu-streaming-card/releases/download/v6.3.0/hfc-feishu-v6.3.0.zip) · [SHA-256](https://github.com/baileyh8/hermes-feishu-streaming-card/releases/download/v6.3.0/hfc-feishu-v6.3.0.zip.sha256) · [V5 迁移](docs/hfc6.md#从-v5-迁移) · [V6 升级](docs/hfc6.md#从-v6-升级)
 
-1. **确认环境。** 先让 Hermes 的飞书机器人正常收发消息。找出目标 profile 的 `config.yaml`，下文称它所在的目录为配置根目录。按插件接口判断兼容性，本版参考最新正式 Hermes 1.1.2、官方 Feishu 2.2.5，实际验收范围见发行说明。
+1. **确认环境。** 先让 Hermes 的飞书机器人正常收发消息。找出目标 profile 的 `config.yaml`，下文称它所在的目录为配置根目录。按插件接口判断兼容性，本版已在最新正式 Hermes 1.1.3、官方 Feishu 2.2.5 的隔离 Gateway 通过验收，此前候选也通过 Hermes 1.1.2 的验收，实际测试范围见发行说明。
 2. **下载并校验。** 从 [v6.3.0 发布页](https://github.com/baileyh8/hermes-feishu-streaming-card/releases/tag/v6.3.0) 下载上面的 ZIP 和校验文件。按[校验并安装](docs/hfc6.md#校验并安装)核对 SHA-256。ZIP 已包含官方飞书插件 2.2.5 的运行代码。
 3. **准备切换。** 等在途任务、审批和投递结束，保存原配置，停下目标 Gateway。V6 升级先将旧插件移出 `plugins/`。从 V5 迁移先[预览旧配置](docs/plans/hfc-6.1.0.md)，按[迁移步骤](docs/hfc6.md#从-v5-迁移)处理旧补丁和侧车。
 4. **安装并启用。** 解压到配置根目录的 `plugins/`，确认文件是 `plugins/hfc-feishu/plugin.yaml`。按[配置示例](docs/hfc6.md#启用柔雾)合并设置。只启用 `hfc-feishu` 作为飞书入口，禁用插件 `feishu` 和 `hermes-feishu-card`，保持 `platforms.feishu.enabled` 开启。
