@@ -4,6 +4,7 @@
 
 | Version | Highlights |
 |---|---|
+| [v6.2.1](release-notes-v6.2.1.md#english-summary) | Feishu 2.2.3 and group-policy authorization on card actions. |
 | [v6.2.0](release-notes-v6.2.0.md#english-summary) | Retry deduplication, safer follow-ups and automated Hermes compatibility checks. |
 | [v6.1.0](release-notes-v6.1.0.md#english-summary) | Multi-select follow-ups, continuation links, attachment receipts and chat routing. |
 | [v6.0.1](release-notes-v6.0.1.md) | API checks and guarded file previews. |

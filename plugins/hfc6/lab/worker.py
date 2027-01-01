@@ -219,6 +219,34 @@ class Native(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(all(m.threaded for m in self.im.messages.values()))
         self.assertEqual(self.im.link.links, 0)
 
+    async def test_group_card_operator_obeys_current_group_rule(self):
+        from dataclasses import replace
+        stock = importlib.import_module(type(self.adapter).__mro__[int(provider == "hfc-feishu")].__module__)
+        for policy in ("allowlist", "blacklist", "disabled", "admin_only"):
+            with self.subTest(policy=policy):
+                self.adapter._group_rules[CHAT] = replace(
+                    self.adapter._group_rules["lab_group"], policy=policy,
+                    allowlist={"member-a"}, blacklist={"member-b"})
+                self.adapter._allowed_group_users.add("member-b")
+                actor = SimpleNamespace(open_id="member-b", user_id=None, union_id=None)
+                event = SimpleNamespace(operator=actor, context=SimpleNamespace(open_chat_id=CHAT))
+                state = {"chat_id": CHAT}
+                self.assertFalse(self.adapter._allow_group_message(actor, CHAT))
+                self.assertIsNone(stock.validate_card_action(
+                    self.adapter, event=event, state=state, label="approval", ident=1))
+                states = {1: state}
+                self.assertIsNone(stock.pop_validated_prompt_state(
+                    self.adapter, states=states, ident=1, label="Approval", open_id="member-b",
+                    chat_id=CHAT, unauthorized_fmt="%s %s", operator_repr="member-b"))
+                self.assertIs(states[1], state)
+                event.operator = SimpleNamespace(open_id="member-a", user_id=None, union_id=None)
+                self.assertIsNotNone(stock.validate_card_action(
+                    self.adapter, event=event, state=state, label="approval", ident=1))
+                self.assertIs(stock.pop_validated_prompt_state(
+                    self.adapter, states=states, ident=1, label="Approval", open_id="member-a",
+                    chat_id=CHAT, unauthorized_fmt="%s %s", operator_repr="member-a"), state)
+                self.assertFalse(states)
+
     async def test_original_sender_and_topic(self):
         result = await self.adapter.send(CHAT, "normal", reply_to=ROOT, metadata=META)
         self.assertTrue(result.success, result.error)
@@ -737,6 +765,15 @@ class Enhanced(Native):
                 self.assertNotIn("hfc_action", issued)
                 self.assertEqual({b["value"]["hermes_action"] for b in buttons(json.loads(issued))},
                                  {"approve_once", "deny"})
+                # A globally admitted member still cannot answer a prompt in a restricted group.
+                from dataclasses import replace
+                self.adapter._group_rules[CHAT] = replace(
+                    self.adapter._group_rules["lab_group"], policy="allowlist", allowlist={"member-a"})
+                self.adapter._allowed_group_users.add("member-b")
+                self.assertNotIn("card", click(self.adapter, btn, who="member-b"))
+                await asyncio.sleep(0)
+                self.assertFalse(waiting.done())
+                self.assertEqual(gate.pending_gateway_approval_count(), 1)
                 click(self.adapter, btn, who="not-admitted")
                 click(self.adapter, btn, chat="other")
                 spoof = ("om_another_card", btn[1])
