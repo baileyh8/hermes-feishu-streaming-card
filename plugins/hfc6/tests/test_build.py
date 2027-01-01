@@ -15,7 +15,7 @@ class BuildTests(unittest.TestCase):
         self.source.mkdir()
 
     def test_version_string_alone_is_insufficient(self):
-        (self.source / "plugin.yaml").write_text("name: feishu\nversion: 2.2.3\n")
+        (self.source / "plugin.yaml").write_text("name: feishu\nversion: 2.2.5\n")
         (self.source / "LICENSE").touch()
         with self.assertRaisesRegex(ValueError, "unmodified"):
             build.build(self.source, self.plugin)

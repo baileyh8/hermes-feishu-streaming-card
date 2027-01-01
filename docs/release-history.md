@@ -4,6 +4,7 @@
 
 | 版本 | 重点 |
 |---|---|
+| [v6.2.2](release-notes-v6.2.2.md) | Feishu 2.2.5 入站顺序与群权限兼容。 |
 | [v6.2.1](release-notes-v6.2.1.md) | Feishu 2.2.3 与群卡片操作权限修复。 |
 | [v6.2.0](release-notes-v6.2.0.md) | 终稿重试防重、审批续答与 Hermes 升级兼容检查。 |
 | [v6.1.0](release-notes-v6.1.0.md) | 多选续答、长答导航、附件回执与分群配置。 |

@@ -2,7 +2,7 @@
 
 [中文](upgrade-v4-to-v5.md) · [Back to README](../README.en.md)
 
-These instructions keep your existing sidecar and pin `v6.2.1`. To switch to the native directory plugin without patching Hermes source, skip these commands and follow the [plugin guide](hfc6.en.md).
+These instructions keep your existing sidecar and pin `v6.2.2`. To switch to the native directory plugin without patching Hermes source, skip these commands and follow the [plugin guide](hfc6.en.md).
 
 Run the commands after the tag is published. Keep your existing Hermes installation and Feishu bot. An in-place update requires the actual source, capabilities and installation provenance to pass installer checks, including for manually modified installations. [GitHub Releases](https://github.com/baileyh8/hermes-feishu-streaming-card/releases)
 
@@ -39,7 +39,7 @@ Replace all three paths with your existing installation paths. For split HOME, a
 export HERMES_DIR="$HOME/.hermes/hermes-agent"
 export HFC_CONFIG="$HOME/.hermes/config.yaml"
 export HFC_ENV_FILE="$HOME/.hermes/.env"
-curl -fsSL https://raw.githubusercontent.com/baileyh8/hermes-feishu-streaming-card/v6.2.1/install.sh | bash -s -- --version v6.2.1 --config "$HFC_CONFIG" --env-file "$HFC_ENV_FILE"
+curl -fsSL https://raw.githubusercontent.com/baileyh8/hermes-feishu-streaming-card/v6.2.2/install.sh | bash -s -- --version v6.2.2 --config "$HFC_CONFIG" --env-file "$HFC_ENV_FILE"
 ```
 
 Keep the same `--profile-id` when upgrading a profile-specific installation. Do not switch configuration or credentials files just to upgrade.
@@ -54,16 +54,16 @@ Reuse the existing paths and set `$env:HERMES_HOME` first if the installation us
 $env:HERMES_DIR = Join-Path $HOME ".hermes/hermes-agent"
 $HfcConfig = Join-Path $HOME ".hermes/config.yaml"
 $HfcEnvFile = Join-Path $HOME ".hermes/.env"
-$HfcInstaller = Join-Path $env:TEMP "hfc-install-v6.2.1.ps1"
-Invoke-WebRequest "https://raw.githubusercontent.com/baileyh8/hermes-feishu-streaming-card/v6.2.1/install.ps1" -OutFile $HfcInstaller
-& $HfcInstaller -Version v6.2.1 -Config $HfcConfig -EnvFile $HfcEnvFile
+$HfcInstaller = Join-Path $env:TEMP "hfc-install-v6.2.2.ps1"
+Invoke-WebRequest "https://raw.githubusercontent.com/baileyh8/hermes-feishu-streaming-card/v6.2.2/install.ps1" -OutFile $HfcInstaller
+& $HfcInstaller -Version v6.2.2 -Config $HfcConfig -EnvFile $HfcEnvFile
 ```
 
 Retain `-ProfileId` where applicable. No machine-wide execution-policy change is required; follow your existing local administration procedure if policy blocks execution.
 
 ### Docker / NAS
 
-Pin `HFC_VERSION=v6.2.1` in your existing image build or container installation flow. Keep `HERMES_DIR`, `HFC_CONFIG`, `HFC_ENV_FILE`, HOME and persistent volumes unchanged. Run `install-docker.sh` as described in the [installation guide](../README-install.md), then rebuild/restart through the existing orchestrator. Do not copy host paths into a container or delete volumes to remove an old installation. The [Compose example](../docker-compose.example.yml) is a reference topology, not an official image or a replacement for your configuration.
+Pin `HFC_VERSION=v6.2.2` in your existing image build or container installation flow. Keep `HERMES_DIR`, `HFC_CONFIG`, `HFC_ENV_FILE`, HOME and persistent volumes unchanged. Run `install-docker.sh` as described in the [installation guide](../README-install.md), then rebuild/restart through the existing orchestrator. Do not copy host paths into a container or delete volumes to remove an old installation. The [Compose example](../docker-compose.example.yml) is a reference topology, not an official image or a replacement for your configuration.
 
 ### When installation is refused
 
@@ -108,7 +108,7 @@ hermes-feishu-card doctor --config /path/to/config.yaml --hermes-dir /path/to/he
 hermes-feishu-card card-config --config /path/to/config.yaml --running
 ```
 
-Verify that `v6.2.1` is loaded, then check readiness and expected loaded/next-load differences. If runtime identity cannot be verified, `--running` reports unavailable rather than presenting file values as loaded state.
+Verify that `v6.2.2` is loaded, then check readiness and expected loaded/next-load differences. If runtime identity cannot be verified, `--running` reports unavailable rather than presenting file values as loaded state.
 
 Send a normal message in a test conversation and check streaming, the final answer and footer. Then check a familiar low-risk approval or clarification. A continuation link appears only after successful delivery with a verified destination; its absence alone does not prove lost content. Do not select “Always allow” merely to shorten verification.
 

@@ -251,6 +251,120 @@ class Native(unittest.IsolatedAsyncioTestCase):
                     chat_id=CHAT, unauthorized_fmt="%s %s", operator_repr=permitted), state)
                 self.assertFalse(states)
 
+    async def test_named_group_operator_needs_gateway_confirmation(self):
+        stock = importlib.import_module(type(self.adapter).__mro__[int(provider == "hfc-feishu")].__module__)
+        named = "member-b"
+        self.assertNotIn(named, self.adapter._admins)
+        self.assertNotIn(named, self.adapter._allowed_group_users)
+        chat = "lab_group"
+        actor = SimpleNamespace(open_id=named, user_id=None, union_id=None)
+        event = SimpleNamespace(operator=actor, context=SimpleNamespace(open_chat_id=chat))
+        for verdict in (False, None, True):
+            with self.subTest(verdict=verdict):
+                self.adapter.set_authorization_check(
+                    None if verdict is None else lambda *_: verdict)
+                state = {"chat_id": chat}
+                states = {1: state}
+                outcome = stock.validate_card_action(
+                    self.adapter, event=event, state=state, label="approval", ident=1)
+                if verdict is True:
+                    self.assertIsNotNone(outcome)
+                else:
+                    self.assertIsNone(outcome)
+                settled = stock.pop_validated_prompt_state(
+                    self.adapter, states=states, ident=1, label="Approval", open_id=named,
+                    chat_id=chat, unauthorized_fmt="%s %s", operator_repr=named)
+                if verdict is True:
+                    self.assertIs(settled, state)
+                    self.assertFalse(states)
+                else:
+                    self.assertIsNone(settled)
+                    self.assertIs(states[1], state)
+
+    async def test_photo_text_order_preserves_sender_and_does_not_wait_for_download(self):
+        from unittest.mock import AsyncMock
+
+        adapter = self.adapter
+        self.addAsyncCleanup(adapter.cancel_background_tasks)
+        adapter._allow_all_dm = True
+        adapter._text_batch_delay_seconds = 0.01
+        # Slow enough to prove delivery is due to the correct flush, not timer expiry.
+        adapter._media_batch_delay_seconds = 30
+        adapter.get_chat_info = AsyncMock(return_value={"name": "DM", "type": "dm"})
+        adapter._resolve_sender_profile = AsyncMock(
+            side_effect=lambda sender_id, **_: {
+                "user_id": sender_id.open_id, "user_name": "lab", "user_id_alt": None})
+        received = []
+        signal = asyncio.Event()
+
+        async def handle(event):
+            received.append((event.sender_id(), event.text or event.message_type.value))
+            signal.set()
+
+        async def wait_for_count(count):
+            while len(received) < count:
+                await asyncio.wait_for(signal.wait(), 3)
+                signal.clear()
+
+        def inbound(case, kind, content, sender="photo-owner"):
+            ident = f"om_order_{sys.argv[2]}_{case}_{kind}"
+            msg = SimpleNamespace(message_id=ident, chat_type="p2p", chat_id=CHAT,
+                                  message_type=kind, content=json.dumps(content), mentions=[])
+            return SimpleNamespace(event=SimpleNamespace(
+                message=msg, sender=SimpleNamespace(sender_type="user",
+                                                     sender_id=SimpleNamespace(open_id=sender))))
+
+        async def flush_remaining():
+            for key in list(adapter._pending_media_batches):
+                task = adapter._pending_media_batch_tasks.pop(key, None)
+                if task is not None:
+                    task.cancel()
+                    await asyncio.gather(task, return_exceptions=True)
+                await adapter._flush_media_batch_now(key)
+
+        adapter.handle_message = handle
+        adapter._download_feishu_image = AsyncMock(return_value=("photo.jpg", "image/jpeg"))
+        await adapter._handle_message_event_data(inbound("ready", "image", {"image_key": "img_ready"}))
+        self.assertTrue(adapter._pending_media_batches)
+        self.assertFalse(received)
+        await adapter._handle_message_event_data(inbound("ready", "text", {"text": "explain"}))
+        await wait_for_count(2)
+        self.assertEqual(received, [("photo-owner", "photo"), ("photo-owner", "explain")])
+        self.assertFalse(adapter._pending_media_batches)
+
+        received.clear()
+        await adapter._handle_message_event_data(inbound("other", "image", {"image_key": "img_other"}))
+        await adapter._handle_message_event_data(inbound("other", "text", {"text": "hello"}, "other"))
+        await wait_for_count(1)
+        self.assertEqual(received, [("other", "hello")])
+        self.assertTrue(adapter._pending_media_batches)
+        await flush_remaining()
+        self.assertEqual(received[-1], ("photo-owner", "photo"))
+
+        for case, text in (("slow", "still there?"), ("command", "/stop")):
+            with self.subTest(case=case):
+                received.clear()
+                started, release = asyncio.Event(), asyncio.Event()
+
+                async def download(**_):
+                    started.set()
+                    await release.wait()
+                    return "photo.jpg", "image/jpeg"
+
+                adapter._download_feishu_image = download
+                photo = asyncio.create_task(adapter._handle_message_event_data(
+                    inbound(case, "image", {"image_key": "img_slow"})))
+                try:
+                    await asyncio.wait_for(started.wait(), 3)
+                    await adapter._handle_message_event_data(inbound(case, "text", {"text": text}))
+                    await wait_for_count(1)
+                    self.assertEqual(received, [("photo-owner", text)])
+                finally:
+                    release.set()
+                    await asyncio.wait_for(photo, 3)
+                await flush_remaining()
+                self.assertEqual(received[-1], ("photo-owner", "photo"))
+
     async def test_original_sender_and_topic(self):
         result = await self.adapter.send(CHAT, "normal", reply_to=ROOT, metadata=META)
         self.assertTrue(result.success, result.error)
