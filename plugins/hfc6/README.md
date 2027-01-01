@@ -1,6 +1,6 @@
 # HFC Feishu platform plugin
 
-[用户安装和回退](../../docs/hfc6.md) · [Installation and rollback](../../docs/hfc6.en.md) · [6.1.0 配置与验收范围](../../docs/plans/hfc-6.1.0.md) · [6.2.1 宿主兼容性](../../docs/plans/hfc-6.2.1.md)
+[用户安装和回退](../../docs/hfc6.md) · [Installation and rollback](../../docs/hfc6.en.md) · [6.1.0 配置与验收范围](../../docs/plans/hfc-6.1.0.md) · [6.2.0 历史宿主兼容性](../../docs/plans/hfc-6.2.0.md) · [6.2.1 发行说明](../../docs/release-notes-v6.2.1.md)
 
 This directory builds the `hfc-feishu` directory plugin. The root Python wheel provides the separate sidecar compatibility entry point. Never install this source tree as a plugin. It does not contain the upstream adapter or renderer until built.
 
