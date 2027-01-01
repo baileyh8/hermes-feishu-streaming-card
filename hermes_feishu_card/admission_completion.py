@@ -955,12 +955,12 @@ def _same_source(
     try:
         declared = fields(source)
         has_anchor = False
-        for field in declared:
-            if field.name == "message_id":
+        for declared_field in declared:
+            if declared_field.name == "message_id":
                 has_anchor = True
                 continue
-            left = getattr(source, field.name)
-            right = getattr(current, field.name)
+            left = getattr(source, declared_field.name)
+            right = getattr(current, declared_field.name)
             if type(left) is not type(right) or left != right:
                 return False
         if not has_anchor:
