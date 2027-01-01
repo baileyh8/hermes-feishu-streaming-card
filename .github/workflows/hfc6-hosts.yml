@@ -26,7 +26,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        channel: [stable, main]
+        # Required PR and push checks follow the latest official stable release.
+        # Keep unreleased main in the scheduled/manual forward-compatibility watch.
+        channel: ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '["stable","main"]' || '["stable"]') }}
     env:
       CHANNEL: ${{ matrix.channel }}
     steps:
@@ -115,8 +117,49 @@ jobs:
             echo "Feishu unchanged · $old" >> "$GITHUB_STEP_SUMMARY"
           fi
 
+  # Independently rebuild the exact stable-tested package. This gate still
+  # runs if an unrelated rolling main job fails during a scheduled/manual watch.
   same-package:
     needs: hosts
+    if: ${{ always() && !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: hfc6-stable-report
+          path: ${{ runner.temp }}/stable-report
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.14'
+      - name: Independently rebuild and compare the stable-tested ZIP
+        run: |
+          set -euo pipefail
+          official=$(cd plugins/hfc6 && python -BS -c 'from build import UPSTREAM; print(UPSTREAM)')
+          version=$(cd plugins/hfc6 && python -BS -c 'from build import VERSION; print(VERSION)')
+          git init -q "$RUNNER_TEMP/official-rebuild"
+          git -C "$RUNNER_TEMP/official-rebuild" fetch --no-tags --depth=1 https://github.com/NousResearch/hermes-official-plugins.git "$official"
+          git -C "$RUNNER_TEMP/official-rebuild" checkout -q --detach FETCH_HEAD
+          test "$(git -C "$RUNNER_TEMP/official-rebuild" rev-parse HEAD)" = "$official"
+          python -BS plugins/hfc6/package.py build --tag "v$version" \
+            --feishu "$RUNNER_TEMP/official-rebuild/feishu" --output "$RUNNER_TEMP/rebuilt"
+          digest=$(sha256sum "$RUNNER_TEMP/rebuilt/hfc-feishu-v$version.zip" | cut -d' ' -f1)
+          jq -e --arg version "$version" --arg digest "$digest" \
+            '.result == "pass" and .version == $version and
+            (.hermes_commit | test("^[0-9a-f]{40}$")) and
+            .extended_run == true and .snapshot_unchanged == true and .restored_config == true and .same_session_key == true and
+            .archive_sha256 == $digest' "$RUNNER_TEMP/stable-report/report.json"
+          echo "Stable-tested ZIP independently rebuilt · $digest" >> "$GITHUB_STEP_SUMMARY"
+
+  # A forward-compatibility failure must remain visible in a watch run, but this
+  # check is not created for PR/push release validation.
+  rolling-main-package:
+    needs: hosts
+    if: ${{ always() && !cancelled() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -124,9 +167,10 @@ jobs:
         with:
           pattern: hfc6-*-report
           path: checks
-      - name: Require identical package bytes on both channels
+      - name: Require identical package bytes when testing both channels
         run: |
           set -euo pipefail
-          jq -es 'length == 2 and (.[0].archive_sha256 | test("^[0-9a-f]{64}$")) and
+          jq -es 'length == 2 and all(.[]; .result == "pass" and .extended_run == true) and
+            (.[0].archive_sha256 | test("^[0-9a-f]{64}$")) and
             (.[0].archive_sha256 == .[1].archive_sha256)' \
             checks/hfc6-{stable,main}-report/report.json

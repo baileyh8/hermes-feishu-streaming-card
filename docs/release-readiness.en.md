@@ -2,7 +2,7 @@
 
 ## Current candidate
 
-This branch targets `6.2.2`. Feishu 2.2.5 is pinned; the local isolated candidate passed the six phases, inbound ordering and authorization controls on Hermes 1.1.2. Hermes 1.0.4, full Gateway, exact final CI and publication remain separate gates. See [release notes](release-notes-v6.2.2.md#english-summary).
+This branch targets `6.3.0`. Isolated candidate checks cover native Cron cards, compatibility restore and CI scope. Reference host: latest stable Hermes 1.1.2, official Feishu 2.2.5. Live Feishu and models were not tested. Full Gateway, compatibility, exact PR/main/tag and artifact gates are recorded in final CI and the GitHub Release. [Release notes](release-notes-v6.3.0.md#english-summary).
 
 [6.2.0 historical host compatibility and validation scope (Chinese)](plans/hfc-6.2.0.md)
 

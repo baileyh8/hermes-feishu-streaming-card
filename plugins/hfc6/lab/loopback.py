@@ -75,7 +75,7 @@ class Inbox:
         if path.endswith("/auth/v3/tenant_access_token/internal"):
             return web.json_response({"code": 0, "expire": 7200, "tenant_access_token": "lab-only"})
         if request.method == "GET" and path.startswith("/open-apis/im/v1/chats/"):
-            mode = "group" if path.endswith("/lab_group") else "p2p"
+            mode = "group" if path.endswith(("/lab_group", "/oc_cron_lab")) else "p2p"
             return web.json_response({"code": 0, "data": {"chat_mode": mode, "name": "Lab"}})
         if request.method == "GET" and path.startswith("/open-apis/contact/v3/users/"):
             return web.json_response({"code": 0, "data": {"user": {"name": "Lab sender"}}})
@@ -96,6 +96,14 @@ class Inbox:
             return web.json_response({"code": 0, "data": {}})
         if not path.startswith("/open-apis/im/v1/messages"):
             raise web.HTTPNotFound()
+        if request.method == "GET" and path.endswith("/om_cron_root"):
+            item = {"message_id": "om_cron_root", "chat_id": "oc_cron_lab", "thread_id": "omt_cron_lab",
+                    "deleted": False, "msg_type": "text", "body": {"content": '{"text":"cron topic"}'}}
+            return web.json_response({"code": 0, "data": {"items": [item]}})
+        if request.method == "GET" and path.endswith("/om_cron_wrong"):
+            item = {"message_id": "om_cron_wrong", "chat_id": "oc_wrong", "thread_id": "omt_other",
+                    "deleted": False, "msg_type": "text", "body": {"content": '{"text":"foreign"}'}}
+            return web.json_response({"code": 0, "data": {"items": [item]}})
         if request.method == "GET" and path.endswith("/om_lab_root"):
             parent = {"msg_type": "text", "body": {"content": json.dumps({"text": "topic root"})},
                       "chat_id": "lab_group"}

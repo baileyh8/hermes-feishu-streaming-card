@@ -2,7 +2,7 @@
 
 ## 当前候选
 
-本分支目标版本为 `6.2.2`。固定 Feishu 2.2.5；Hermes 1.1.2 的本地隔离候选通过六阶段切换、入站与权限控制。Hermes 1.0.4、精确候选完整 Gateway、最终 CI 与发布仍须正常验收。详见[发行说明](release-notes-v6.2.2.md)。
+本分支目标版本为 `6.3.0`。原生 Cron 静态卡片、兼容恢复修复与 CI 范围改进已完成隔离候选验证；最新稳定 Hermes 1.1.2、Feishu 2.2.5，真实飞书及模型未测试。最终精确源码的完整 Gateway、兼容测试、PR/main/tag 和资产门禁以正式 CI 与 GitHub Release 证据为准。详见[发行说明](release-notes-v6.3.0.md)。
 
 [6.2.0 历史宿主兼容性与验收范围](plans/hfc-6.2.0.md)
 

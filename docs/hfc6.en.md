@@ -1,10 +1,10 @@
-# Install and roll back the native HFC 6.2 plugin for Feishu
+# Install and roll back the native HFC 6.3 plugin for Feishu
 
-[中文](hfc6.md) · [Project home](../README.en.md) · [Release notes](release-notes-v6.2.2.md#english-summary) · [V5 compatibility mode](user-guide.en.md)
+[中文](hfc6.md) · [Project home](../README.en.md) · [Release notes](release-notes-v6.3.0.md#english-summary) · [V5 compatibility mode](user-guide.en.md)
 
 `hfc-feishu` runs inside Hermes. It receives Feishu messages and sends and updates cards under the existing `feishu` platform name. Hermes still manages conversations, runs tools and resolves approvals. You can install the directory plugin without patching Hermes or starting an HFC sidecar.
 
-**Use the v6.2.2 native plugin for new installs and upgrades.** All future features and version updates will ship on V6. V5 is available only for existing sidecar deployments. You can also [copy the agent instructions](../README.en.md#ask-an-agent-to-install-hfc).
+**Use the v6.3.0 native plugin for new installs and upgrades.** All future features and version updates will ship on V6. V5 is available only for existing sidecar deployments. You can also [copy the agent instructions](../README.en.md#ask-an-agent-to-install-hfc).
 
 ## Migrate from V5
 
@@ -12,6 +12,8 @@
 2. Download and verify the ZIP. Wait for tasks, approvals and deliveries to finish. Preserve configuration and recovery records. Stop the target Gateway and sidecar through their original service managers. Check that the sidecar stays stopped.
 3. For managed source patches, use the existing [V5 CLI](user-guide.en.md) and review `doctor --explain`. Follow the recommended `restore` procedure only after verifying the target and recovery records. If recovery is refused, stop. Never edit source by hand, delete records or force an overwrite.
 4. Once patches are gone, install under the selected profile. Keep the official `feishu` directory and access rules. Check cards, tool activity and reply ownership in a test chat.
+
+If the old compatibility CLI refuses migration because of the empty-mapping restoration issue in #574, first verify and update that CLI in the same environment using the [compatibility installation guide](../README-install.md), then recheck the recovery evidence. Installing only the native ZIP does not update the old CLI. Stop if safe recovery cannot be established.
 
 ## Upgrade from V6
 
@@ -23,13 +25,13 @@ The examples below use an isolated test directory. For an existing installation 
 
 ## Choose the right ZIP
 
-The [published v6.2.2 ZIP](https://github.com/baileyh8/hermes-feishu-streaming-card/releases/tag/v6.2.2) checks host capabilities. The older v6.0.0 ZIP requires Hermes 1.0.4. The download links and checksums below refer to v6.2.2.
+The [published v6.3.0 ZIP](https://github.com/baileyh8/hermes-feishu-streaming-card/releases/tag/v6.3.0) checks host capabilities. The older v6.0.0 ZIP requires Hermes 1.0.4. The download links and checksums below refer to v6.3.0.
 
 [Builds from this branch](../plugins/hfc6/README.md) use one ZIP across hosts with compatible APIs. Use the checksum generated with your build. The plugin checks the calls it needs before registration. If a required interface is incompatible, restore the official provider. Unavailable display events leave the corresponding details out. When the plugin cannot reproduce an approval with its original scope and audience, it keeps the official card.
 
 ## Prepare an isolated test environment
 
-- The ZIP includes the official Feishu 2.2.5 runtime. The reference isolated test matrix pairs Hermes 1.0.4 with `lark-oapi 1.7.5` and Hermes 1.1.2 with `lark-oapi 1.9.0`. Platform plugins must run inside Hermes. If your shared environment requires `plugins.isolation: host`, keep that policy and test elsewhere.
+- The ZIP includes the official Feishu 2.2.5 runtime. This release uses the latest stable Hermes 1.1.2 with `lark-oapi 1.9.0` as its reference isolated environment. Historical host evidence remains in earlier release notes. Platform plugins must run inside Hermes. If your shared environment requires `plugins.isolation: host`, keep that policy and test elsewhere.
 - Use a separate test machine or OS account and a test app that no other Gateway uses. The examples select the `default` profile under a dedicated root, `$HOME/.hermes-hfc6-test`. Switching profiles alone can still connect to a running host Gateway. Two WebSocket connections for the same app can split incoming messages between them. Start the Gateway below only in an isolated environment.
 - Configure a working model in the test environment. For a new bot, run `gateway setup` below, select Feishu and skip installing a persistent service. Skip the setup command if the test bot already works. Follow the [official Feishu guide](https://github.com/NousResearch/hermes-official-plugins/tree/d03e252e8e5a3f6d0ab5816e1023a74f5b91f2e5/feishu) to configure events and card callbacks. Keep the test app's `FEISHU_APP_ID` and `FEISHU_APP_SECRET` in the test environment. Check `FEISHU_ALLOWED_USERS`, group rules and whether your shell inherited any production credentials before proceeding.
 
@@ -46,16 +48,16 @@ HERMES_HOME="$HOME/.hermes-hfc6-test" hermes --profile default gateway run
 
 ## Verify and install the ZIP
 
-Download [hfc-feishu-v6.2.2.zip](https://github.com/baileyh8/hermes-feishu-streaming-card/releases/download/v6.2.2/hfc-feishu-v6.2.2.zip) and its [SHA-256 checksum](https://github.com/baileyh8/hermes-feishu-streaming-card/releases/download/v6.2.2/hfc-feishu-v6.2.2.zip.sha256) from the [v6.2.2 release](https://github.com/baileyh8/hermes-feishu-streaming-card/releases/tag/v6.2.2). Keep both files in the same directory. If your browser extracts ZIP files automatically, make sure you still have the original archive. In macOS Terminal, run this block from the download directory.
+Download [hfc-feishu-v6.3.0.zip](https://github.com/baileyh8/hermes-feishu-streaming-card/releases/download/v6.3.0/hfc-feishu-v6.3.0.zip) and its [SHA-256 checksum](https://github.com/baileyh8/hermes-feishu-streaming-card/releases/download/v6.3.0/hfc-feishu-v6.3.0.zip.sha256) from the [v6.3.0 release](https://github.com/baileyh8/hermes-feishu-streaming-card/releases/tag/v6.3.0). Keep both files in the same directory. If your browser extracts ZIP files automatically, make sure you still have the original archive. In macOS Terminal, run this block from the download directory.
 
 ```bash
 (
   set -eu
   umask 077
   root="$HOME/.hermes-hfc6-test"
-  backup="$root/before-hfc6-v6.2.2"
+  backup="$root/before-hfc6-v6.3.0"
   target="$root/plugins/hfc-feishu"
-  shasum -a 256 -c hfc-feishu-v6.2.2.zip.sha256
+  shasum -a 256 -c hfc-feishu-v6.3.0.zip.sha256
   test -d "$root"
   test ! -L "$root"
   test -f "$root/config.yaml"
@@ -65,7 +67,7 @@ Download [hfc-feishu-v6.2.2.zip](https://github.com/baileyh8/hermes-feishu-strea
   test ! -L "$target"
   mkdir "$backup"
   cp "$root/config.yaml" "$backup/config.yaml"
-  unzip -q hfc-feishu-v6.2.2.zip -d "$backup"
+  unzip -q hfc-feishu-v6.3.0.zip -d "$backup"
   test -f "$backup/hfc-feishu/plugin.yaml"
   test -f "$backup/hfc-feishu/__init__.py"
   mkdir -p "$root/plugins"
@@ -105,6 +107,10 @@ display:
 - **Tool activity.** `tool_progress: "off"` turns off Feishu's native progress lines. With `tool_activity: full`, the card displays tool events instead. Choose `summary` to simplify the live view or `hidden` to hide tool activity for the whole turn. Only verified events appear.
 - **Live reasoning previews.** Off by default. To opt in, set `stream_reasoning_deltas: true` directly under the existing `plugins` key and change `plugins.entries.hfc-feishu.settings.card.show_reasoning` to `true`. Keep `display.platforms.feishu.show_reasoning: false`. The `stream_reasoning_deltas` switch affects the entire profile, so review other plugins that subscribe to this event first. A preview requires streaming replies and visible reasoning fragments from the model. HFC removes the preview from the final card and never stores its text in delivery receipts. Feishu may retain content it has received.
 
+## Scheduled report settings
+
+Eligible scheduled final results use one static card by default. Set `enabled: false` under `plugins.entries.hfc-feishu.settings.cron` to retain original delivery. See [Cron scope and safe fallback](plans/hfc-cron-native.md#english); do not force unverified routes or attachments into the card.
+
 ## Check the installation
 
 ```bash
@@ -112,7 +118,7 @@ HERMES_HOME="$HOME/.hermes-hfc6-test" hermes --profile default plugins list --pl
 HERMES_HOME="$HOME/.hermes-hfc6-test" hermes --profile default plugins show hfc-feishu
 ```
 
-Look for `hfc-feishu` version `6.2.2`, status `enabled` and `Runs in: Hermes process`. If installed, `feishu` and `hermes-feishu-card` should both show `disabled`. These commands check discovery and configuration only. Run the foreground `gateway run` command above again, then check the actual replies in Feishu.
+Look for `hfc-feishu` version `6.3.0`, status `enabled` and `Runs in: Hermes process`. If installed, `feishu` and `hermes-feishu-card` should both show `disabled`. These commands check discovery and configuration only. Run the foreground `gateway run` command above again, then check the actual replies in Feishu.
 
 | Test | What to look for |
 | --- | --- |
@@ -137,7 +143,7 @@ Stop the test process. **Run this block only if you made no unrelated configurat
   set -eu
   umask 077
   root="$HOME/.hermes-hfc6-test"
-  backup="$root/before-hfc6-v6.2.2"
+  backup="$root/before-hfc6-v6.3.0"
   test ! -L "$root"
   test ! -L "$root/plugins"
   test ! -L "$root/plugins/hfc-feishu"

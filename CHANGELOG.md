@@ -1,5 +1,13 @@
 # Changelog
 
+## V6.3.0
+
+- 原生 Cron 结果默认静态卡片（#621），单卡预算、话题和回执防重保护。 [功能与边界](docs/plans/hfc-cron-native.md)
+- 兼容 CLI 恢复两类空映射时保留用户删除（[#574](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/574)）。
+- 整合 Ruff、mypy 和 CodeQL 安全更新（[#622](https://github.com/baileyh8/hermes-feishu-streaming-card/pull/622)）；稳定版完整验收、滚动 main 前瞻、按影响选择历史矩阵。
+
+[发行说明](docs/release-notes-v6.3.0.md)
+
 ## V6.2.2
 
 更新原生 Feishu 2.2.5，保留群权限校验并改进媒体与后续文字的入站顺序。 [发行说明](docs/release-notes-v6.2.2.md)

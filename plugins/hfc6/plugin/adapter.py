@@ -612,6 +612,11 @@ class HfcAdapter(FeishuAdapter):
                             return await self._native_after_rejection(slot, content, digest(payload), md)
                         return SendResult(success=False, error="HFC6: delivery not confirmed",
                                           raw_response={"delivery_uncertain": True})
+        if not (scope or owner or retry or _bound("PLATFORM")):
+            from .cron_delivery import send_final
+            terminal = await send_final(self, chat_id, content, anchor, md)
+            if terminal is not None:
+                return terminal
         kind = notice_kind(md) if not (scope or owner or retry or _bound("PLATFORM")) else None
         style = self._current_style(chat_id) if kind else {}
         if kind and kind in style.get("suppressed_notice_kinds", ()):
