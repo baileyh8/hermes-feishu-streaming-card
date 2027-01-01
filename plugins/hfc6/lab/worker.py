@@ -219,6 +219,38 @@ class Native(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(all(m.threaded for m in self.im.messages.values()))
         self.assertEqual(self.im.link.links, 0)
 
+    async def test_group_card_operator_obeys_current_group_rule(self):
+        from dataclasses import replace
+        stock = importlib.import_module(type(self.adapter).__mro__[int(provider == "hfc-feishu")].__module__)
+        for policy in ("allowlist", "blacklist", "disabled", "admin_only"):
+            with self.subTest(policy=policy):
+                self.adapter._group_rules[CHAT] = replace(
+                    self.adapter._group_rules["lab_group"], policy=policy,
+                    allowlist={"member-a", "member-c"}, blacklist={"member-b"})
+                self.adapter._allowed_group_users.update({"member-b", "member-c"})
+                actor = SimpleNamespace(open_id="member-b", user_id=None, union_id=None)
+                event = SimpleNamespace(operator=actor, context=SimpleNamespace(open_chat_id=CHAT))
+                state = {"chat_id": CHAT}
+                self.assertFalse(self.adapter._allow_group_message(actor, CHAT))
+                self.assertIsNone(stock.validate_card_action(
+                    self.adapter, event=event, state=state, label="approval", ident=1))
+                states = {1: state}
+                self.assertIsNone(stock.pop_validated_prompt_state(
+                    self.adapter, states=states, ident=1, label="Approval", open_id="member-b",
+                    chat_id=CHAT, unauthorized_fmt="%s %s", operator_repr="member-b"))
+                self.assertIs(states[1], state)
+                permitted = "member-c" if policy in ("allowlist", "blacklist") else "member-a"
+                if permitted == "member-c":
+                    self.assertNotIn(permitted, self.adapter._admins)
+                event.operator = SimpleNamespace(open_id=permitted, user_id=None, union_id=None)
+                self.assertTrue(self.adapter._allow_group_message(event.operator, CHAT))
+                self.assertIsNotNone(stock.validate_card_action(
+                    self.adapter, event=event, state=state, label="approval", ident=1))
+                self.assertIs(stock.pop_validated_prompt_state(
+                    self.adapter, states=states, ident=1, label="Approval", open_id=permitted,
+                    chat_id=CHAT, unauthorized_fmt="%s %s", operator_repr=permitted), state)
+                self.assertFalse(states)
+
     async def test_original_sender_and_topic(self):
         result = await self.adapter.send(CHAT, "normal", reply_to=ROOT, metadata=META)
         self.assertTrue(result.success, result.error)
@@ -680,7 +712,7 @@ class Enhanced(Native):
         self.assertTrue(await asyncio.wait_for(ack[0], 5))
         return consumer, task
 
-    async def approval(self, choice, channel="direct"):
+    async def approval(self, choice, channel="direct", actor="member-a"):
         from gateway.config import GatewayConfig, StreamingConfig
         from gateway.display_config import resolve_display_setting
         from gateway.run import GatewayRunner
@@ -688,7 +720,7 @@ class Enhanced(Native):
         from gateway.session import SessionContext
         from gateway.turn_context import TurnContext
 
-        event = event_for()
+        event = event_for(actor)
         source = event.source
         key = build_session_key(source)
         runner = GatewayRunner(GatewayConfig(
@@ -737,27 +769,56 @@ class Enhanced(Native):
                 self.assertNotIn("hfc_action", issued)
                 self.assertEqual({b["value"]["hermes_action"] for b in buttons(json.loads(issued))},
                                  {"approve_once", "deny"})
+                # A globally admitted member still cannot answer a prompt in a restricted group.
+                from dataclasses import replace
+                denied = "member-c"
+                self.adapter._group_rules[CHAT] = replace(
+                    self.adapter._group_rules["lab_group"], policy="allowlist", allowlist={actor})
+                self.adapter._allowed_group_users.update({actor, denied})
+                self.assertNotIn(denied, self.adapter._admins)
+                self.assertIn(denied, self.adapter._allowed_group_users)
+                self.assertFalse(self.adapter._allow_group_message(SimpleNamespace(open_id=denied), CHAT))
+                if actor != "member-a":
+                    self.assertNotIn(actor, self.adapter._admins)
+                    self.assertTrue(self.adapter._allow_group_message(SimpleNamespace(open_id=actor), CHAT))
+                ident = btn[1]["approval_id"]
+                pending = self.adapter._approval_state[ident]
+                self.assertEqual(pending["request_id"], rid)
+                # Both the synchronous SDK callback and the actual asynchronous
+                # resolver must reject a group-denied actor without consuming the real handle.
+                self.assertNotIn("card", click(self.adapter, btn, who=denied))
+                await asyncio.sleep(0)
+                self.assertFalse(waiting.done())
+                self.assertIs(self.adapter._approval_state[ident], pending)
+                await self.adapter._resolve_approval(
+                    approval_id=ident, choice="once" if choice == "approve_once" else "deny",
+                    user_name=denied, open_id=denied, chat_id=CHAT, actor_id=denied)
+                self.assertIs(self.adapter._approval_state[ident], pending)
+                self.assertEqual(pending["request_id"], rid)
+                self.assertEqual([e["request_id"] for e in gate.list_gateway_approval_authority(key)], [rid])
+                self.assertFalse(waiting.done())
+                self.assertEqual(gate.pending_gateway_approval_count(), 1)
                 click(self.adapter, btn, who="not-admitted")
-                click(self.adapter, btn, chat="other")
+                click(self.adapter, btn, who=actor, chat="other")
                 spoof = ("om_another_card", btn[1])
-                self.assertNotIn("card", click(self.adapter, spoof))
+                self.assertNotIn("card", click(self.adapter, spoof, who=actor))
                 hidden = (btn[0], {**btn[1], "hermes_action": "approve_always"})
-                self.assertNotIn("card", click(self.adapter, hidden))
+                self.assertNotIn("card", click(self.adapter, hidden, who=actor))
                 self.assertFalse(waiting.done())
                 if channel == "direct":
-                    response = click(self.adapter, btn)
+                    response = click(self.adapter, btn, who=actor)
                 else:
                     from transports import deliver_action
-                    response = await deliver_action(self.adapter, btn, CHAT, "member-a", channel)
+                    response = await deliver_action(self.adapter, btn, CHAT, actor, channel)
                 self.assertIn("card", response)
                 self.assertIn("选择已记录", str(response["card"]))
                 self.assertNotIn("hermes_action", str(response["card"]))
                 # The first resolver has been scheduled but cannot have run on
                 # this loop yet. A competing click cannot present a second result.
                 other = "approve_once" if choice == "deny" else "deny"
-                self.assertNotIn("card", click(self.adapter, self.im.button("hermes_action", other)))
+                self.assertNotIn("card", click(self.adapter, self.im.button("hermes_action", other), who=actor))
                 decision = await asyncio.wait_for(asyncio.shield(waiting), 5)
-                self.assertNotIn("card", click(self.adapter, btn))
+                self.assertNotIn("card", click(self.adapter, btn, who=actor))
             finally:
                 if not waiting.done():
                     gate.withdraw_gateway_approval(key, rid, "session_closed")
@@ -774,7 +835,7 @@ class Enhanced(Native):
         self.assertEqual(len(self.im.messages), 3)
 
     async def test_approval_then_buffered_answer(self):
-        await self.approval("approve_once")
+        await self.approval("approve_once", actor="member-b")
 
     async def test_signed_http_approval_and_continuation(self):
         await self.approval("approve_once", "webhook")

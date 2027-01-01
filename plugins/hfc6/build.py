@@ -10,9 +10,9 @@ import tarfile
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
-VERSION = "6.2.0"
-UPSTREAM = "476032dffe67297f35f9fed6e2e9ab001b71d1fd"
-PIN = "d84e49278af349362eed4cb5dd6258347c277c303c836fde1133872693f43c90"
+VERSION = "6.2.1"
+UPSTREAM = "565f6b52e901fde599e74d33c45040fb295edd10"
+PIN = "3bcd39ab352c5807cfe6f54ce83bd83149d918c95e33b224d5942b4c03e71b23"
 V5 = "d4cc7adf7dd0c2931bea0c3ba4bc217630fbdb1f"  # v5.0.42
 DISPLAY_PIN = "08d8bf633a41e61c214df79db6149d73cf22215af24324f8b7d0ef7bebb22fd8"
 PRESENTATION = tuple(name + ".py" for name in (
@@ -62,7 +62,7 @@ def upstream_files(source: Path) -> dict[str, bytes]:
     for name, data in sorted(files.items()):
         checksum.update(name.encode() + b"\0" + hashlib.sha256(data).digest())
     if checksum.hexdigest() != PIN:
-        raise ValueError("Expected the unmodified Feishu 2.1.5 runtime at " + UPSTREAM)
+        raise ValueError("Expected the unmodified Feishu 2.2.3 runtime at " + UPSTREAM)
     return files
 
 
@@ -79,7 +79,7 @@ def build(source: Path, output: Path) -> None:
 label: HFC 6.2 · Feishu
 version: {VERSION}
 kind: platform
-description: HFC streaming cards based on NousResearch Feishu 2.1.5.
+description: HFC streaming cards based on NousResearch Feishu 2.2.3.
 """ + original[original.index("provides_tools:"):]
     manifest = manifest.replace("provides_hooks: []", (
         "provides_hooks: [pre_llm_call, post_api_request, on_tool_start, post_tool_call, on_stream_delta]"))
@@ -87,7 +87,7 @@ description: HFC streaming cards based on NousResearch Feishu 2.1.5.
     (output / "plugin.yaml").write_text(manifest, encoding="utf-8")
     (output / "UPSTREAM.txt").write_text(
         f"https://github.com/NousResearch/hermes-official-plugins/tree/{UPSTREAM}/feishu\n"
-        f"Feishu 2.1.5, unmodified modules in upstream/, MIT. Runtime digest {PIN}\n"
+        f"Feishu 2.2.3, unmodified modules in upstream/, MIT. Runtime digest {PIN}\n"
         f"HFC V5.0.42 display/ from {V5}. Display digest {DISPLAY_PIN}\n",
         encoding="utf-8",
     )

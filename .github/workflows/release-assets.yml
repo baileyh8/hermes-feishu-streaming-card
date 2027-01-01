@@ -79,7 +79,7 @@ jobs:
     permissions:
       contents: write
     env:
-      HFC_FEISHU_COMMIT: 476032dffe67297f35f9fed6e2e9ab001b71d1fd
+      HFC_FEISHU_COMMIT: 565f6b52e901fde599e74d33c45040fb295edd10
 
     steps:
       - name: Checkout tested release commit
@@ -108,7 +108,7 @@ jobs:
             --expected-commit "$RELEASE_COMMIT" \
             --require-main-ancestor
 
-      - name: Fetch pinned official Feishu 2.1.5 sources
+      - name: Fetch pinned official Feishu 2.2.3 sources
         shell: bash
         run: |
           set -euo pipefail
