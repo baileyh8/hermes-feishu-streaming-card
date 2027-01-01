@@ -89,7 +89,7 @@ main 应启用 PR-only branch protection，并要求 tests 与 CodeQL 的实际 
 - `hermes-feishu-card-vX.Y.Z-checksums.txt`
 - `hfc-feishu-vX.Y.Z.zip.sha256`
 
-v6.2.2 的[原生插件](../hfc6.md)与三个系统的 [sidecar 兼容安装包](../../README-install.md)分别验收。核对插件目录、版本与校验和，在隔离的 Hermes 1.0.4 和 1.1.2 环境验证同一 ZIP 的切换和回退。版本用于复现实测，不写入插件准入条件。以下九文件布局仅适用于三个兼容安装包。
+v6.3.0 的[原生插件](../hfc6.md)与三个系统的 [sidecar 兼容安装包](../../README-install.md)分别验收。核对插件目录、版本与校验和，在最新正式稳定 Hermes 环境验证原生 ZIP 的切换和回退；滚动 main 用于前瞻监测，不将未发布宿主独有问题作为稳定版阻断。版本用于复现实测，不写入插件准入条件。以下九文件布局仅适用于三个兼容安装包。
 
 自 v5.0.6 起，每个平台资产必须仅含一个与资产名匹配的顶层目录，例如 `hermes-feishu-card-v5.0.6-linux/`；macOS 与 Windows 分别使用 `macos` 和 `windows`。目录内仍是九个发行文件。tar uid/gid 归一为 0，目录和 shell 安装器为 0755，其余普通文件为 0644；ZIP 使用相同目录和 mode 约定。禁止 `.` / 绝对或上级路径、链接、特殊文件与重复条目。构建和验收复用共享脚本，不再通过 `tar ... .` 打包解压目标目录本身。
 

@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from tools.ci_plan import ROOT, select
+from tools.ci_plan import ROOT, event_scope, exact_changed_paths, native_only, select
 from tools.ci_shard import digest, partition, profile_weights, verify
 
 
@@ -114,6 +114,12 @@ def test_gate_checks_actual_python_and_platform(key, value):
 
 @pytest.mark.parametrize("paths,mode", [
     (["docs/testing.md"], "docs"),
+    (["plugins/hfc6/plugin/adapter.py"], "focused"),
+    (["plugins/hfc6/plugin/adapter.py", "docs/testing.md"], "focused"),
+    (["plugins/hfc6/plugin/adapter.py", "hermes_feishu_card/install/patcher.py"], "full"),
+    (["plugins/hfc6/plugin/adapter.py", "pyproject.toml"], "full"),
+    (["plugins/hfc6/plugin/adapter.py", ".github/workflows/hfc6-hosts.yml"], "full"),
+    (["plugins/hfc6/plugin/not_existing.py"], "full"),
     (["AGENTS.md", "README.md"], "docs"),
     (["hermes_feishu_card/card_view.py"], "focused"),
     (["hermes_feishu_card/render.py", "hermes_feishu_card/text.py",
@@ -138,6 +144,82 @@ def test_conservative_change_scope(paths, mode):
     if mode != "full":
         assert "tests/unit/test_docs.py" in targets
         assert "tests/unit/test_package_metadata.py" in targets
+
+
+def test_native_scope_keeps_full_latest_host_and_shared_checks():
+    paths = ["plugins/hfc6/plugin/adapter.py", "plugins/hfc6/build.py"]
+    assert native_only(paths)
+    mode, selected = select(paths)
+    assert mode == "focused"
+    assert "tests/unit/test_ci_regression.py" in selected
+    assert not native_only(paths + ["tools/ci_plan.py"])
+    assert not native_only(paths + ["hermes_feishu_card/card_view.py"])
+    assert not native_only([])
+    assert not native_only(["plugins/hfc6/../../pyproject.toml"])
+    workflow = yaml.safe_load((ROOT / ".github/workflows/hfc6-hosts.yml").read_text())
+    triggers = workflow.get("on", workflow.get(True))
+    assert "plugins/hfc6/**" in triggers["pull_request"]["paths"]
+    assert "plugins/hfc6/**" in triggers["push"]["paths"]
+    assert "native-plugin" in yaml.safe_load((ROOT / ".github/workflows/tests.yml").read_text())["jobs"]
+
+
+def test_main_push_runs_historical_only_when_native_impact_unproved():
+    native = ["plugins/hfc6/plugin/adapter.py", "docs/testing.md"]
+    for event in ("pull_request", "push"):
+        mode, targets, impact = event_scope(event, native)
+        assert (mode, impact) == ("focused", "native-only")
+        assert "tests/unit/test_ci_regression.py" in targets
+    assert event_scope("push", ["docs/testing.md"])[::2] == ("docs", "docs-only")
+    assert event_scope("pull_request", ["hermes_feishu_card/card_view.py"])[::2] == (
+        "focused", "existing-focused")
+    for changed in (["hermes_feishu_card/card_view.py"], native + ["pyproject.toml"],
+                    native + [".github/workflows/tests.yml"], [], None):
+        assert event_scope("push", changed) == ("full", [], "full-or-compatibility")
+    assert event_scope("workflow_call", native) == ("full", [], "full-or-compatibility")
+
+
+def test_native_scope_refuses_symlink_and_deleted_file(tmp_path):
+    native = tmp_path / "plugins/hfc6"
+    native.mkdir(parents=True)
+    private = tmp_path / "shared.py"
+    private.write_text("x = 1")
+    f = native / "adapter.py"
+    try:
+        f.symlink_to(private)
+    except OSError:
+        pytest.skip("symlink creation unavailable on this host")
+    assert not native_only(["plugins/hfc6/adapter.py"], tmp_path)
+    f.unlink()
+    assert not native_only(["plugins/hfc6/adapter.py"], tmp_path)
+    f.write_text("x = 1")
+    assert native_only(["plugins/hfc6/adapter.py"], tmp_path)
+
+
+def test_exact_push_scope_is_fail_closed_for_ambiguous_base(tmp_path):
+    def git(*args):
+        return subprocess.check_output(["git", *args], cwd=tmp_path, text=True).strip()
+    git("init", "-q")
+    git("config", "user.name", "Test")
+    git("config", "user.email", "test@example.invalid")
+    p = tmp_path / "plugins/hfc6"
+    p.mkdir(parents=True)
+    f = p / "adapter.py"
+    f.write_text("before")
+    git("add", ".")
+    git("commit", "-qm", "base")
+    base = git("rev-parse", "HEAD")
+    f.write_text("after")
+    git("commit", "-qam", "native")
+    head = git("rev-parse", "HEAD")
+    event = {"ref": "refs/heads/main", "forced": False, "before": base, "after": head}
+    assert exact_changed_paths("push", event, tmp_path) == ["plugins/hfc6/adapter.py"]
+    assert exact_changed_paths("pull_request", {"pull_request": {"base": {"sha": base}}}, tmp_path) == [
+        "plugins/hfc6/adapter.py"]
+    for change in ({"before": "0" * 40}, {"before": "f" * 40}, {"after": base}, {"after": None},
+                   {"forced": True}, {"ref": "refs/heads/elsewhere"}):
+        assert exact_changed_paths("push", {**event, **change}, tmp_path) is None
+    assert exact_changed_paths("push", {}, tmp_path) is None
+    assert exact_changed_paths("workflow_call", event, tmp_path) is None
 
 
 def test_full_jobs_keep_all_versions_and_stable_required_contexts():
@@ -589,7 +671,11 @@ def test_linux_plan_preserves_scope_and_assigns_full_twelve_shards(
     monkeypatch.setenv("GITHUB_EVENT_NAME", "pull_request")
     monkeypatch.setenv("GITHUB_EVENT_PATH", str(event))
     monkeypatch.setenv("GITHUB_OUTPUT", str(output))
-    monkeypatch.setattr(ci_plan, "select", lambda paths: (mode, []))
+    paths = {"full": ["hermes_feishu_card/server.py"], "focused": ["plugins/hfc6/plugin/adapter.py"],
+             "docs": ["docs/testing.md"]}[mode]
+    # Exact diff resolution is independently exercised against a real Git repo.
+    # This tests actual scope classification and the producer/gate matrix.
+    monkeypatch.setattr(ci_plan, "exact_changed_paths", lambda event_name, event: paths)
     monkeypatch.setattr(sys, "argv", ["ci_plan", "--output", str(plan)])
     ci_plan.main()
     exported = dict(line.split("=", 1) for line in output.read_text().splitlines())
@@ -713,7 +799,7 @@ def test_python314_feishu_sdk_compat_runs_legacy_then_exact_hermes_pair():
     assert test == command
 
 
-def test_native_compatibility_tracks_both_hosts_and_compares_the_packages():
+def test_native_stable_release_gate_and_rolling_main_watch_are_independent():
     workflow = yaml.safe_load((ROOT / ".github/workflows/hfc6-hosts.yml").read_text(encoding="utf-8"))
     triggers = workflow.get("on", workflow.get(True))
     assert triggers["schedule"] and "workflow_dispatch" in triggers
@@ -721,14 +807,31 @@ def test_native_compatibility_tracks_both_hosts_and_compares_the_packages():
     jobs = workflow["jobs"]
     hosts = jobs["hosts"]
     assert hosts["strategy"]["fail-fast"] is False
-    assert hosts["strategy"]["matrix"]["channel"] == ["stable", "main"]
+    assert hosts["strategy"]["matrix"]["channel"] == (
+        "${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') "
+        """&& '["stable","main"]' || '["stable"]') }}"""
+    )
+    assert "continue-on-error" not in hosts
     steps = "\n".join(step.get("run", "") for step in hosts["steps"])
     for required in ("releases/latest", "refs/heads/main", "--hermes-commit", "--extended",
                      ".restored_config", ".snapshot_unchanged", ".same_session_key", "sha256sum"):
         assert required in steps
     compare = jobs["same-package"]
     assert compare["needs"] == "hosts"
-    assert ".[0].archive_sha256 == .[1].archive_sha256" in compare["steps"][-1]["run"]
+    assert compare["if"] == "${{ always() && !cancelled() }}"
+    assert compare["steps"][0]["with"] == {"name": "hfc6-stable-report", "path": "${{ runner.temp }}/stable-report"}
+    rebuild = compare["steps"][-1]["run"]
+    for required in ("package.py build", "sha256sum", "stable-report/report.json", ".result",
+                     ".restored_config", ".snapshot_unchanged", ".same_session_key", ".archive_sha256 == $digest"):
+        assert required in rebuild
+    assert "hfc6-main-report" not in rebuild
+    watch = jobs["rolling-main-package"]
+    assert watch["needs"] == "hosts"
+    assert watch["if"] == ("${{ always() && !cancelled() && "
+                           "(github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}")
+    assert "continue-on-error" not in watch
+    assert ".[0].archive_sha256 == .[1].archive_sha256" in watch["steps"][-1]["run"]
+    assert "checks/hfc6-{stable,main}-report/report.json" in watch["steps"][-1]["run"]
     catalog = jobs["feishu-catalog"]["steps"][-1]["run"]
     assert "hermes-official-plugins" in catalog and 'select(.path=="feishu"' in catalog
     assert "::warning::" in catalog

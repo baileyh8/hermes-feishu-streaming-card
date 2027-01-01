@@ -573,6 +573,108 @@ class Native(unittest.IsolatedAsyncioTestCase):
 
 
 class Enhanced(Native):
+    async def test_native_final_cron_card_default_and_replay(self):
+        from cron.execution_identity import enter_cron_execution, exit_cron_execution, current_cron_execution
+        from unittest.mock import AsyncMock, patch
+        from uuid import uuid4
+
+        chat, thread, root = "oc_cron_lab", "omt_cron_lab", "om_cron_root"
+        metadata = {"job_id": "cron-job", "session_id": "run-session", "notify": True, "thread_id": thread}
+        entry = registry.get("feishu")
+        report = "巡检报告\n\n| 项目 | 状态 |\n| --- | --- |\n| CPU | 正常 |\n| Disk | 正常 |"
+        self.adapter._settings = {}
+        topic = AsyncMock(return_value=root)
+        prefix = uuid4().hex
+
+        @contextmanager
+        def fire(identity):
+            token = enter_cron_execution({"id": "cron-job", "name": "Cron test", "deliver": "local"},
+                                         prefix + identity, {"source": "direct"})
+            self.adapter._owner_profile = current_cron_execution().profile
+            try:
+                yield
+            finally:
+                exit_cron_execution(token)
+
+        with patch.object(self.adapter, "_thread_anchor_for", topic):
+            with fire("cron-one"):
+                result = await self.adapter.send(chat, report, metadata=metadata)
+                self.assertTrue(result.success)
+                self.assertEqual(len(self.im.messages), 1)
+                first = self.im.messages[result.message_id]
+                self.assertEqual((first.kind, first.anchor, first.threaded), ("interactive", root, True))
+                self.assertIn("巡检报告", first.content)
+                self.assertIn("| CPU | 正常 |", first.content)
+                self.assertIn("| Disk | 正常 |", first.content)
+                prior = await entry.standalone_sender_fn(self.adapter.config, chat, report, thread_id=thread)
+                self.assertEqual(prior.get("message_id"), result.message_id)
+                self.assertEqual(len(self.im.messages), 1)
+            with fire("cron-two"):
+                result = await self.adapter.send(chat, report, metadata=metadata)
+                self.assertTrue(result.success)
+                self.assertEqual(len(self.im.messages), 2)
+                self.assertEqual(len(self.im.by_uuid), 2)
+            # One write reaches Feishu, but the HTTP response is lost.
+            with fire("cron-lost"):
+                self.im.drop = 5
+                result = await self.adapter.send(chat, "Lost receipt", metadata=metadata)
+                self.assertFalse(result.success)
+                self.assertTrue(result.raw_response["delivery_uncertain"])
+                saved = await entry.standalone_sender_fn(self.adapter.config, chat, "Lost receipt", thread_id=thread)
+                self.assertEqual(saved.get("delivery"), "uncertain")
+                self.assertEqual(len(self.im.messages), 3)
+                self.im.drop = 0
+            with fire("cron-concurrent"):
+                before = len(self.im.messages)
+                results = await asyncio.gather(*(self.adapter.send(chat, report, metadata=metadata) for _ in range(2)))
+                self.assertTrue(any(r.success for r in results))
+                self.assertEqual(len(self.im.messages), before + 1)
+            # Use the actual single-chunk limit, not an arbitrary short-report ceiling.
+            with fire("cron-long-single"):
+                before = len(self.im.messages)
+                long_report = "Daily inspection\n" + "\n".join(
+                    f"- Item {idx}: healthy service and normal storage" for idx in range(70))
+                self.assertGreater(len(long_report), 2000)
+                result = await self.adapter.send(chat, long_report, metadata=metadata)
+                self.assertTrue(result.success)
+                self.assertEqual(len(self.im.messages), before + 1)
+                self.assertEqual(self.im.messages[result.message_id].kind, "interactive")
+                self.assertIn("Item 69", self.im.messages[result.message_id].content)
+            with fire("cron-split"):
+                before = len(self.im.messages)
+                too_long = "report " * 1500
+                result = await self.adapter.send(chat, too_long.strip(), metadata=metadata)
+                self.assertTrue(result.success)
+                self.assertGreater(len(self.im.messages), before)
+                self.assertTrue(all(m.kind != "interactive" for m in list(self.im.messages.values())[before:]))
+            # Stock may choose a fallback carrier for an unverified route; HFC must not create a card.
+            with fire("cron-wrong"):
+                topic.return_value = "om_cron_wrong"
+                result = await self.adapter.send(chat, "Foreign anchor", metadata=metadata)
+                self.assertTrue(result.success)
+                self.assertNotEqual(self.im.messages[result.message_id].kind, "interactive")
+            with fire("cron-native"):
+                topic.return_value = root
+                self.adapter._settings = {"cron": {"enabled": False}}
+                result = await self.adapter.send(chat, "Native text", metadata=metadata)
+                self.assertTrue(result.success)
+                self.assertNotEqual(self.im.messages[result.message_id].kind, "interactive")
+            with fire("cron-quiet"):
+                self.adapter._settings = {}
+                result = await self.adapter.send(chat, "Quiet delivery",
+                                                 metadata={**metadata, "notify": False})
+                self.assertTrue(result.success)
+                self.assertNotEqual(self.im.messages[result.message_id].kind, "interactive")
+
+            with fire("cron-capacity"):
+                cron = importlib.import_module(type(self.adapter).__module__.rsplit(".", 1)[0] + ".cron_delivery")
+                with patch.object(cron.cron_receipts, "LIMIT", 0), patch.object(cron, "_CAPACITY_WARNED", False):
+                    with self.assertLogs(cron._LOGGER, "WARNING") as logs:
+                        result = await self.adapter.send(chat, "Capacity fallback", metadata=metadata)
+                    self.assertIn("Cron receipt capacity reached", "\n".join(logs.output))
+                    self.assertTrue(result.success)
+                    self.assertNotEqual(self.im.messages[result.message_id].kind, "interactive")
+
     async def test_interrupted_preview_is_closed_only_for_its_sender(self):
         from gateway.platforms.event import ProcessingOutcome
         from weakref import ref
