@@ -281,6 +281,88 @@ class Native(unittest.IsolatedAsyncioTestCase):
                     self.assertIsNone(settled)
                     self.assertIs(states[1], state)
 
+    async def test_named_group_operator_revocation_preserves_original_approval(self):
+        from unittest.mock import patch
+        from dataclasses import replace
+
+        actor = "member-b"
+        event = event_for(actor)
+        key = build_session_key(event.source)
+        self.adapter._group_rules[CHAT] = replace(
+            self.adapter._group_rules["lab_group"], policy="allowlist", allowlist={actor})
+        self.adapter._chat_info_cache[CHAT] = {"name": "lab", "type": "group"}
+        self.assertNotIn(actor, self.adapter._admins)
+        self.assertNotIn(actor, self.adapter._allowed_group_users)
+        loop = asyncio.get_running_loop()
+        published = loop.create_future()
+
+        def notify(data):
+            loop.call_soon_threadsafe(published.set_result, data["request_id"])
+
+        queued, checks = [], []
+        verdict = True
+
+        def authorize(user, chat_type, chat_id):
+            checks.append((user, chat_type, chat_id))
+            return verdict if (user, chat_type, chat_id) == (actor, "group", CHAT) else False
+
+        def hold(loop, coro):
+            queued.append(coro)
+            return True
+
+        with bound(event):
+            waiting = asyncio.create_task(asyncio.to_thread(
+                gateway_wait._await_gateway_decision, key, notify,
+                {"command": "lab display only", "description": "offline", "pattern_key": "lab",
+                 "allow_permanent": False, "allow_session": False}))
+            rid = await asyncio.wait_for(published, 5)
+            try:
+                result = await self.adapter.send_exec_approval(
+                    CHAT, "lab display only", key, metadata=META, request_id=rid,
+                    allow_permanent=False, allow_session=False)
+                self.assertTrue(result.success)
+                button = self.im.button("hermes_action", "approve_once")
+                ident = button[1]["approval_id"]
+                state = self.adapter._approval_state[ident]
+                self.assertEqual(state["request_id"], rid)
+                with patch.object(self.adapter, "_submit_on_loop", side_effect=hold):
+                    # The genuine SDK handler schedules the genuine async resolver;
+                    # hold only its scheduling boundary to change the policy first.
+                    for revoke in ("deny", "missing"):
+                        self.adapter.set_authorization_check(authorize)
+                        verdict = True
+                        self.assertIn("card", click(self.adapter, button, who=actor))
+                        self.assertEqual(len(queued), 1)
+                        self.assertFalse(waiting.done())
+                        verdict = False
+                        if revoke == "missing":
+                            self.adapter.set_authorization_check(None)
+                        await asyncio.wait_for(queued.pop(), 5)
+                        self.assertIs(self.adapter._approval_state[ident], state)
+                        self.assertEqual(state["request_id"], rid)
+                        self.assertEqual([e["request_id"] for e in gate.list_gateway_approval_authority(key)], [rid])
+                        self.assertFalse(waiting.done())
+                        self.assertEqual(gate.pending_gateway_approval_count(), 1)
+                    verdict = True
+                    self.adapter.set_authorization_check(authorize)
+                    self.assertIn("card", click(self.adapter, button, who=actor))
+                    self.assertEqual(len(queued), 1)
+                    self.assertEqual(set(checks), {(actor, "group", CHAT)})
+                    self.assertGreaterEqual(len(checks), 4)
+                    await asyncio.wait_for(queued.pop(), 5)
+                    decision = await asyncio.wait_for(asyncio.shield(waiting), 5)
+                    self.assertEqual(decision["choice"], "once")
+                    self.assertNotIn(ident, self.adapter._approval_state)
+                    self.assertNotIn("card", click(self.adapter, button, who=actor))
+                    self.assertFalse(queued)
+                    self.assertEqual(gate.pending_gateway_approval_count(), 0)
+            finally:
+                for coro in queued:
+                    coro.close()
+                if not waiting.done():
+                    gate.withdraw_gateway_approval(key, rid, "session_closed")
+                    await asyncio.wait_for(waiting, 4)
+
     async def test_photo_text_order_preserves_sender_and_does_not_wait_for_download(self):
         from unittest.mock import AsyncMock
 
@@ -356,7 +438,8 @@ class Native(unittest.IsolatedAsyncioTestCase):
                     inbound(case, "image", {"image_key": "img_slow"})))
                 try:
                     await asyncio.wait_for(started.wait(), 3)
-                    await adapter._handle_message_event_data(inbound(case, "text", {"text": text}))
+                    await asyncio.wait_for(adapter._handle_message_event_data(
+                        inbound(case, "text", {"text": text})), 3)
                     await wait_for_count(1)
                     self.assertEqual(received, [("photo-owner", text)])
                 finally:
@@ -364,6 +447,82 @@ class Native(unittest.IsolatedAsyncioTestCase):
                     await asyncio.wait_for(photo, 3)
                 await flush_remaining()
                 self.assertEqual(received[-1], ("photo-owner", "photo"))
+
+    async def test_shared_topic_media_timer_and_text_interleave_once(self):
+        from dataclasses import replace
+        from unittest.mock import AsyncMock
+
+        adapter = self.adapter
+        adapter.config.extra.update(group_sessions_per_user=False, thread_sessions_per_user=False)
+        adapter._group_rules[CHAT] = replace(
+            adapter._group_rules["lab_group"], policy="allowlist", allowlist={"member-b", "member-c"})
+        adapter._text_batch_delay_seconds = 0.01
+        adapter._media_batch_delay_seconds = 30
+        adapter.get_chat_info = AsyncMock(return_value={"name": "lab", "type": "group"})
+        adapter._resolve_sender_profile = AsyncMock(
+            side_effect=lambda sender_id, **_: {
+                "user_id": sender_id.open_id, "user_name": "lab", "user_id_alt": None})
+        adapter._download_feishu_image = AsyncMock(return_value=("photo.jpg", "image/jpeg"))
+        self.addAsyncCleanup(adapter.cancel_background_tasks)
+        received, keys = [], []
+        signal, entered, release = asyncio.Event(), asyncio.Event(), asyncio.Event()
+
+        async def handle(event):
+            if event.message_id.endswith("race-image"):
+                entered.set()
+                await release.wait()
+            received.append((event.source.thread_id, event.sender_id(), event.text or event.message_type.value))
+            keys.append(adapter._event_session_key(event))
+            signal.set()
+
+        async def wait_count(count):
+            while len(received) < count:
+                await asyncio.wait_for(signal.wait(), 3)
+                signal.clear()
+
+        def inbound(case, kind, sender, content):
+            msg = SimpleNamespace(message_id=f"om_topic_{sys.argv[2]}_{case}-{kind}", chat_type="group",
+                                  chat_id=CHAT, thread_id=THREAD, message_type=kind,
+                                  content=json.dumps(content), mentions=[])
+            return SimpleNamespace(event=SimpleNamespace(
+                message=msg, sender=SimpleNamespace(sender_type="user",
+                                                     sender_id=SimpleNamespace(open_id=sender))))
+
+        async def receive(*args):
+            await asyncio.wait_for(adapter._handle_message_event_data(inbound(*args)), 3)
+
+        adapter.handle_message = handle
+        await receive("shared", "image", "member-b", {"image_key": "img_shared"})
+        self.assertEqual(len(adapter._pending_media_batches), 1)
+        await receive("shared", "text", "member-c", {"text": "other"})
+        await wait_count(1)
+        self.assertEqual(received, [(THREAD, "member-c", "other")])
+        self.assertEqual(len(adapter._pending_media_batches), 1)
+        await receive("shared-owner", "text", "member-b", {"text": "owner"})
+        await wait_count(3)
+        self.assertEqual(received, [
+            (THREAD, "member-c", "other"), (THREAD, "member-b", "photo"), (THREAD, "member-b", "owner")])
+        self.assertEqual(len(set(keys)), 1)
+        self.assertFalse(adapter._pending_media_batches)
+
+        # Let the actual debounce task take ownership and enter the real chat
+        # guard before a subsequent text arrives. The text must not claim or
+        # deliver that already-dispatched photo again.
+        received.clear()
+        keys.clear()
+        adapter._media_batch_delay_seconds = 0
+        await receive("race", "image", "member-b", {"image_key": "img_race"})
+        await asyncio.wait_for(entered.wait(), 3)
+        try:
+            self.assertFalse(adapter._pending_media_batches)
+            await receive("race", "text", "member-b", {"text": "after"})
+            self.assertFalse(received)
+        finally:
+            release.set()
+        await wait_count(2)
+        self.assertEqual(received, [(THREAD, "member-b", "photo"), (THREAD, "member-b", "after")])
+        self.assertEqual(len(set(keys)), 1)
+        self.assertFalse(adapter._pending_media_batches)
 
     async def test_original_sender_and_topic(self):
         result = await self.adapter.send(CHAT, "normal", reply_to=ROOT, metadata=META)
