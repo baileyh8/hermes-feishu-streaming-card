@@ -195,6 +195,55 @@ def test_native_scope_refuses_symlink_and_deleted_file(tmp_path):
     assert native_only(["plugins/hfc6/adapter.py"], tmp_path)
 
 
+def test_docs_companion_and_docs_only_refuse_unproved_paths(tmp_path):
+    native = tmp_path / "plugins/hfc6/adapter.py"
+    native.parent.mkdir(parents=True)
+    native.write_text("native")
+    docs = tmp_path / "docs"
+    docs.mkdir()
+    source = tmp_path / "shared.py"
+    source.write_text("shared")
+    doc = docs / "guide.md"
+    paths = ["plugins/hfc6/adapter.py", "docs/guide.md"]
+
+    def assert_full():
+        assert not native_only(paths, tmp_path)
+        for event in ("pull_request", "push"):
+            for changed in (paths, [paths[-1]]):
+                assert event_scope(event, changed, tmp_path) == (
+                    "full", [], "full-or-compatibility")
+                assert select(changed, tmp_path) == ("full", [])
+
+    assert_full()  # deleted companion / deleted docs-only patch
+    doc.write_text("guide")
+    assert native_only(paths, tmp_path)
+
+    doc.unlink()
+    try:
+        doc.symlink_to(source)
+    except OSError:
+        pytest.skip("symlink creation unavailable on this host")
+    assert_full()  # symlinked leaf
+    doc.unlink()
+    docs.rmdir()
+    outside = tmp_path / "elsewhere"
+    outside.mkdir()
+    (outside / "guide.md").write_text("not a proven docs file")
+    docs.symlink_to(outside, target_is_directory=True)
+    assert_full()  # symlinked ancestor with regular final target
+
+
+@pytest.mark.parametrize("path", [
+    "docs/does-not-exist.md", "docs/../README.md", "docs//testing.md",
+    "docs/./testing.md", None,
+])
+def test_scope_unknown_or_malformed_doc_path_stays_full(path):
+    for event in ("pull_request", "push"):
+        for paths in ([path], ["plugins/hfc6/plugin/adapter.py", path]):
+            assert event_scope(event, paths) == ("full", [], "full-or-compatibility")
+            assert select(paths) == ("full", [])
+
+
 def test_exact_push_scope_is_fail_closed_for_ambiguous_base(tmp_path):
     def git(*args):
         return subprocess.check_output(["git", *args], cwd=tmp_path, text=True).strip()

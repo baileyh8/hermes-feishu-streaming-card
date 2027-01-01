@@ -20,27 +20,28 @@ def _docs(path):
     return path.startswith("docs/") or path in DOC_FILES
 
 
+def _regular_changed_file(path, root):
+    if not isinstance(path, str):
+        return False
+    rel = Path(path)
+    if rel.is_absolute() or ".." in rel.parts or rel.as_posix() != path:
+        return False
+    return (root / rel).is_file() and not any(
+        (root / Path(*rel.parts[:n])).is_symlink()
+        for n in range(1, len(rel.parts) + 1)
+    )
+
+
 def native_only(paths, root=ROOT):
     """Prove every non-doc change exists entirely in the native plugin tree.
 
     Unknown, deleted, symlinked, shared/build-metadata, and CI policy files
     are deliberately not candidates. Mixed native and compatibility is full.
     """
-    if not paths or not any(path.startswith(NATIVE_PREFIX) for path in paths):
+    if not paths or not all(_regular_changed_file(path, root) for path in paths):
         return False
-    for path in paths:
-        rel = Path(path)
-        if rel.is_absolute() or ".." in rel.parts or rel.as_posix() != path:
-            return False
-        if _docs(path):
-            continue
-        if not path.startswith(NATIVE_PREFIX):
-            return False
-        source = root / rel
-        if not source.is_file() or any((root / Path(*rel.parts[:n])).is_symlink()
-                                       for n in range(1, len(rel.parts) + 1)):
-            return False
-    return True
+    return (any(path.startswith(NATIVE_PREFIX) for path in paths)
+            and all(_docs(path) or path.startswith(NATIVE_PREFIX) for path in paths))
 
 
 def exact_changed_paths(event_name, event, root=ROOT):
@@ -75,11 +76,11 @@ def exact_changed_paths(event_name, event, root=ROOT):
 
 
 def select(paths, root=ROOT):
+    if not paths or not all(_regular_changed_file(path, root) for path in paths):
+        return "full", []
     routing = json.loads((root / "tools/preflight_routes.json").read_text())
     targets = set(routing["groups"]["docs"])
     groups = {"docs"}
-    if not paths:
-        return "full", []
     if native_only(paths, root):
         targets.update(NATIVE_TARGETS)
         if any(not (root / target).is_file() for target in targets):
@@ -112,7 +113,8 @@ def select(paths, root=ROOT):
 
 
 def event_scope(event_name, paths, root=ROOT):
-    if not paths or event_name not in {"pull_request", "push"}:
+    if (not paths or event_name not in {"pull_request", "push"}
+            or not all(_regular_changed_file(path, root) for path in paths)):
         return "full", [], "full-or-compatibility"
     native = native_only(paths, root)
     docs = all(_docs(path) for path in paths)
