@@ -1,11 +1,11 @@
 # Hermes Feishu Streaming Card Installer
 
-[中文](README.md) | [English](README.en.md) · [Release notes](docs/release-notes-v6.3.0.md#english-summary) · [GitHub Releases](https://github.com/baileyh8/hermes-feishu-streaming-card/releases)
+[中文](README.md) | [English](README.en.md) · [Release notes](docs/release-notes-v6.3.1.md#english-summary) · [GitHub Releases](https://github.com/baileyh8/hermes-feishu-streaming-card/releases)
 
-## Choose one installation for v6.3.0
+## Choose one installation for v6.3.1
 
-- **Native plugin reference host: latest stable Hermes 1.1.2; see release notes for final test scope.** Download [`hfc-feishu-v6.3.0.zip`](https://github.com/baileyh8/hermes-feishu-streaming-card/releases/download/v6.3.0/hfc-feishu-v6.3.0.zip), based on the official Feishu plugin 2.2.5. Follow the [plugin guide](docs/hfc6.en.md) ([online copy](https://github.com/baileyh8/hermes-feishu-streaming-card/blob/v6.3.0/docs/hfc6.en.md)) to install it in the Hermes plugin directory. Skip the installers below. This path leaves Hermes source untouched and runs without a sidecar. For V5 migration, the native ZIP does not repair the old compatibility CLI; the compatibility asset includes the #574 restore fix.
-- **Sidecar compatibility mode.** Choose the Linux, macOS or Windows `hermes-feishu-card-v6.3.0-*` installer to keep the V5 setup with its managed hooks. [Extract the platform archive](#extracting-release-assets-v506-and-later) or follow the [Docker instructions](#docker-containers).
+- **Native plugin reference host: Hermes 1.1.3; see release notes for the precise test scope.** Download [`hfc-feishu-v6.3.1.zip`](https://github.com/baileyh8/hermes-feishu-streaming-card/releases/download/v6.3.1/hfc-feishu-v6.3.1.zip), based on the official Feishu plugin 2.2.5. Follow the [plugin guide](docs/hfc6.en.md) ([online copy](https://github.com/baileyh8/hermes-feishu-streaming-card/blob/v6.3.1/docs/hfc6.en.md)) to install it in the Hermes plugin directory. Skip the installers below. This path leaves Hermes source untouched and runs without a sidecar. For V5 migration, the native ZIP does not repair the old compatibility CLI; the compatibility asset includes the #574 restore fix.
+- **Sidecar compatibility mode.** Choose the Linux, macOS or Windows `hermes-feishu-card-v6.3.1-*` installer to keep the V5 setup with its managed hooks. [Extract the platform archive](#extracting-release-assets-v506-and-later) or follow the [Docker instructions](#docker-containers).
 
 Use one Feishu provider per profile and one Gateway per bot. A sidecar upgrade keeps the existing delivery path. If your Hermes checkout already has managed hooks, follow the plugin guide before switching.
 
@@ -325,20 +325,20 @@ unknown same-name units, drift, or unsafe shutdown. Remove the owned unit with
 ## Extracting release assets (v5.0.6 and later)
 
 Use a new dedicated extraction directory and verify the published checksums first.
-Each platform installer archive contains nine files under `hermes-feishu-card-v6.3.0-linux/`,
-`hermes-feishu-card-v6.3.0-macos/` or `hermes-feishu-card-v6.3.0-windows/`.
+Each platform installer archive contains nine files under `hermes-feishu-card-v6.3.1-linux/`,
+`hermes-feishu-card-v6.3.1-macos/` or `hermes-feishu-card-v6.3.1-windows/`.
 The old flat layout allowed `./install.sh` immediately in the extraction target;
 enter the versioned platform directory first with these assets.
 
 ```bash
-mkdir hfc-install-v6.3.0
-tar -xzf hermes-feishu-card-v6.3.0-linux.tar.gz -C hfc-install-v6.3.0
-cd hfc-install-v6.3.0/hermes-feishu-card-v6.3.0-linux
-./install.sh --version v6.3.0
+mkdir hfc-install-v6.3.1
+tar -xzf hermes-feishu-card-v6.3.1-linux.tar.gz -C hfc-install-v6.3.1
+cd hfc-install-v6.3.1/hermes-feishu-card-v6.3.1-linux
+./install.sh --version v6.3.1
 ```
 
 For macOS, use the `macos` asset and subdirectory. On Windows, extract the ZIP,
-enter `hermes-feishu-card-v6.3.0-windows`, then run `.\install.ps1 -Version v6.3.0`.
+enter `hermes-feishu-card-v6.3.1-windows`, then run `.\install.ps1 -Version v6.3.1`.
 Tar metadata uses uid/gid 0, directories and shell installers 0755, other regular
 files 0644. These archive modes do not represent Windows ACL validation.
 Published v5.0.6 and earlier assets and tags are retained. See the [v5.0.6 release notes](docs/release-notes-v5.0.6.en.md)
@@ -392,7 +392,7 @@ members remain refused). See `docs/wiki/pm-recovery.md`.
 
 | Variable | Default | Description |
 |---|---|---|
-| `HFC_VERSION` | `latest` | Git tag or branch to install, such as `v6.3.0`, `v3.10.0`, `v3.9.1`, `v3.8.18`, `v3.6.6`, or `main`. |
+| `HFC_VERSION` | `latest` | Git tag or branch to install, such as `v6.3.1`, `v3.10.0`, `v3.9.1`, `v3.8.18`, `v3.6.6`, or `main`. |
 | `HFC_REPO` | `baileyh8/hermes-feishu-streaming-card` | GitHub repository to install from. |
 | `HERMES_DIR` | `~/.hermes/hermes-agent` | Hermes Agent root directory. |
 | `HFC_PYTHON` | Hermes venv, then `PYTHON`/`python3` fallback | Explicit Python interpreter override. |
@@ -427,7 +427,7 @@ a privileged container, or mount host system-service directories.
 ```
 export FEISHU_APP_ID=cli_xxx
 export FEISHU_APP_SECRET=xxx
-export HFC_VERSION=v6.3.0
+export HFC_VERSION=v6.3.1
 bash install-docker.sh
 ```
 

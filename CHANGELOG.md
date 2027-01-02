@@ -1,5 +1,12 @@
 # Changelog
 
+## V6.3.1
+
+- 修复本地 Gateway 后台队列投递缺少执行身份，原生 Cron 报告回退为普通消息（[#628](https://github.com/baileyh8/hermes-feishu-streaming-card/issues/628)）。仅依据当前进程持有的精确队列执行、会话、目标与内容核对，保留回执防重和不确定结果保护。
+- 完善原生与 V5 兼容架构导航、Mist 示例与 Task 默认值、安装指引及独立 CLI 发送边界。
+
+[发行说明](docs/release-notes-v6.3.1.md)
+
 ## V6.3.0
 
 - 原生 Cron 结果默认静态卡片（#621），单卡预算、话题和回执防重保护。 [功能与边界](docs/plans/hfc-cron-native.md)

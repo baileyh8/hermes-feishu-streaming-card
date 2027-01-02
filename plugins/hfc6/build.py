@@ -10,7 +10,7 @@ import tarfile
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
-VERSION = "6.3.0"
+VERSION = "6.3.1"
 UPSTREAM = "d03e252e8e5a3f6d0ab5816e1023a74f5b91f2e5"
 PIN = "e0e0645874f336c933393d0119c5325ae179c397f7ca2f84b019033a74a21f28"
 V5 = "d4cc7adf7dd0c2931bea0c3ba4bc217630fbdb1f"  # v5.0.42
@@ -104,7 +104,7 @@ description: HFC streaming cards based on NousResearch Feishu 2.2.5.
     for name in ("__init__.py", "adapter.py", "appearance.py", "capabilities.py", "delivery.py",
                  "host.py", "recovery.py", "facts.py", "observations.py", "wire.py", "receipts.py", "single_line.py", "settings.py",
                  "forms.py", "management.py", "motion.py", "attachments.py", "preview.py",
-                 "cron_delivery.py", "cron_receipts.py"):
+                 "cron_delivery.py", "cron_receipts.py", "cron_queue_scope.py"):
         (output / name).write_bytes((HERE / "plugin" / name).read_bytes())
 
 

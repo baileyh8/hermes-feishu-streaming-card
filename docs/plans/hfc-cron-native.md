@@ -19,7 +19,9 @@ plugins:
 
 已有定时任务如果显式调用 `lark-cli`（或其他接口）自行发送一张卡片，HFC 不会取消该独立发送。先选一条符合条件的报告，按授权方式确认仅由 Gateway 返回最终结果；如确认新卡片满足用途，再移除该任务中重复的显式发送，避免出现两条有意发送的消息。不要全量删除模板或改动其他任务。
 
-本文描述 v6.3.0 原生功能与边界；真实飞书/模型未验收。最新版宿主和官方插件 pin 的隔离、完整 Gateway、正常 PR / main / tag 和正式资产校验完成后，才声明该版本支持。历史宿主结果不作为新功能发版门禁。
+v6.3.0 引入原生静态卡片。v6.3.1 修复 #628：当本地 Gateway 在后台队列中投递时，原生插件只读核对同进程当前持有的队列执行、任务和运行会话 ID、origin 或明确飞书地址与完整清理后正文。它不改动 Hermes 执行上下文或队列状态。若身份、目标或内容无法证实，不发起新卡片；未知回执只能按先前精确身份核对，不能盲目补发。同一队列中的独立任务不能借用回执。
+
+本文描述 v6.3.x 原生功能与边界；真实飞书/模型未验收。最新版宿主和官方插件 pin 的隔离、完整 Gateway、正常 PR / main / tag 和正式资产校验完成后，才声明该版本支持。历史宿主结果不作为新功能发版门禁。
 
 ## English
 
@@ -29,4 +31,6 @@ Unsupported or ambiguous routes, old/unproved execution metadata, failure notice
 
 If an existing Cron job explicitly sends its own card with `lark-cli` or another API, HFC does not cancel that independent send. Start with one eligible report and verify its final Gateway result in an authorized test. Retire only the redundant explicit send in that job if the new card meets your needs; otherwise keep both only if two messages are intentional. Do not remove all templates or change unrelated jobs.
 
-HFC v6.3.0 scope: live Feishu and live models have not been tested. Gate new functionality on the latest official stable Hermes and reviewed official Feishu pin, full isolated Gateway and normal release CI. Do not claim untested historical host compatibility.
+V6.3.0 introduced native static cards. V6.3.1 fixes #628: on a local Gateway background queue drain, the native plugin reads only the current process-owned queue claim and checks the exact job/run session, origin or explicit Feishu address, and full cleaned report. It does not mutate Hermes execution context or queue state. Unproved identity, target or content cannot start a new card; ambiguous receipts reconcile only the previously witnessed identity. Another execution cannot inherit its receipt.
+
+HFC v6.3.x scope: live Feishu and live models have not been tested. Gate new functionality on the latest official stable Hermes and reviewed official Feishu pin, full isolated Gateway and normal release CI. Do not claim untested historical host compatibility.

@@ -11,10 +11,11 @@ import asyncio
 import logging
 import os
 from functools import wraps
+from inspect import signature
 from threading import Lock
 from weakref import WeakKeyDictionary
 
-from . import cron_receipts
+from . import cron_receipts, cron_queue_scope
 from .appearance import render
 from .settings import resolve
 from .upstream.adapter import FeishuAdapter
@@ -179,8 +180,7 @@ async def send_final(adapter, chat, content, anchor, metadata):
     """Return None only BEFORE a card attempt (or after a proved rejection)."""
     scope = _execution()
     if (
-        scope is None
-        or anchor
+        anchor
         or not isinstance(content, str)
         or not content.strip()
         or set(metadata) - {"job_id", "session_id", "thread_id", "notify"}
@@ -189,14 +189,27 @@ async def send_final(adapter, chat, content, anchor, metadata):
         or type(metadata.get("notify")) is not bool
     ):
         return None
-    home, execution = scope
+    thread = metadata.get("thread_id") or ""
+    if not isinstance(thread, str):
+        return None
+    proof = "fresh"
+    if scope is None:
+        queued = await asyncio.to_thread(
+            cron_queue_scope.scope, metadata.get("job_id"), metadata["session_id"], chat, thread, content
+        )
+        if queued is None:
+            return None
+        home, execution, proof = queued
+        if proof == "ambiguous":
+            return _known(cron_receipts.Decision("conflict"))
+    else:
+        home, execution = scope
     if (
         metadata.get("job_id") != execution.job_id
         or adapter._delivery_profile() != execution.profile
         or not adapter._client
     ):
         return None
-    thread = metadata.get("thread_id") or ""
     route = _route(
         execution, chat, thread, adapter._app_id, adapter._domain_name, content
     )
@@ -210,12 +223,22 @@ async def send_final(adapter, chat, content, anchor, metadata):
         return None
     saved = await asyncio.to_thread(cron_receipts.lookup, home, route)
     if saved.state in ("pending", "confirmed", "conflict"):
-        _remember(execution, route, saved)
+        bound = await asyncio.to_thread(cron_queue_scope.bind, home, execution, chat, thread)
+        if bound is not None:
+            _remember(bound, route, saved)
         return _known(saved)
+    if proof != "fresh":
+        # Cached queue identity can only reconcile an actual prior receipt.
+        # It is never permission to begin a new native card.
+        return None
     if saved.state != "absent":
         # The durable database is present but unreadable. Do not allow a
         # same-fire plain fallback just because eligibility or config changed.
-        prior = _claim(execution, route)
+        bound = await asyncio.to_thread(cron_queue_scope.bind, home, execution, chat, thread)
+        if bound is not None:
+            prior = _claim(bound, route)
+        else:
+            prior = None
         return _known(prior or cron_receipts.Decision("pending"))
     if (
         metadata["notify"] is not True
@@ -256,6 +279,10 @@ async def send_final(adapter, chat, content, anchor, metadata):
                 return None
     except Exception:
         return None
+    bound = await asyncio.to_thread(cron_queue_scope.bind, home, execution, chat, thread)
+    if bound is None:
+        return None  # Never start a write without a retained exact queue identity.
+    execution = bound
     prior = _claim(execution, route)
     if prior:
         return _known(prior)
@@ -318,8 +345,20 @@ def standalone_sender(stock):
         thread_id=None,
         media_files=None,
         force_document=False,
+        notify=None,
+        job_id=None,
+        session_id=None,
     ):
         scope = _execution()
+        if scope is None and isinstance(message, str) and message.strip():
+            queued = await asyncio.to_thread(
+                cron_queue_scope.fallback_scope, job_id, session_id, chat_id, thread_id or "", message.strip()
+            )
+            if queued is not None:
+                if queued[2] == "ambiguous":
+                    return {"error": "HFC6: Cron card delivery not confirmed; not replayed",
+                            "delivery": "uncertain"}
+                scope = queued[:2]
         if scope is not None and isinstance(message, str) and message.strip():
             home, execution = scope
             active = _active(execution, chat_id, thread_id)
@@ -373,4 +412,8 @@ def standalone_sender(stock):
             force_document=force_document,
         )
 
+    # Hermes probes the signature for optional scheduler metadata. The
+    # wrapped stock function has the older signature; advertise only what
+    # this native wrapper itself accepts, without passing extras to stock.
+    send.__signature__ = signature(send, follow_wrapped=False)
     return send

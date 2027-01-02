@@ -42,6 +42,14 @@ def register(ctx):
     # Keep stock standalone sends; reconcile only a previously attempted native Cron card.
     from .cron_delivery import standalone_sender
     fields["standalone_sender_fn"] = standalone_sender(fields["standalone_sender_fn"])
+    # The official text_direct lane drops the optional job/session facts.
+    # Both text and media already use this registered standalone sender.
+    # Select the host's metadata-preserving standalone lane for both; it
+    # still delegates ordinary sends to the same unmodified stock function.
+    policy = fields.get("standalone_send")
+    if policy is not None and getattr(policy, "text_direct", False):
+        from dataclasses import replace
+        fields["standalone_send"] = replace(policy, text_direct=False, all_sends=True)
     check_host(ctx, fields, FeishuAdapter)
     ctx.register_platform(**fields)
     entry = platform_registry.get("feishu")

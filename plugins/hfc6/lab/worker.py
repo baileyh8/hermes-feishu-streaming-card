@@ -573,6 +573,134 @@ class Native(unittest.IsolatedAsyncioTestCase):
 
 
 class Enhanced(Native):
+    async def test_queued_native_cron_v628(self):
+        """Actual host queue/drain, not a manually installed CronExecution."""
+        from cron import delivery_queue, scheduler
+        from cron.execution_identity import current_cron_execution
+        from uuid import uuid4
+
+        chat = "oc_cron_dm"
+        identity = uuid4().hex
+        job = {"id": "cron-queue-628", "name": "Queue check", "execution_id": identity,
+               "_run_session_id": "session-" + identity, "deliver": "origin",
+               "origin": {"platform": "feishu", "chat_id": chat, "chat_type": "dm"},
+               "wrap_response": False, "attach_to_session": False}
+        report = "Queue report\n\n| Item | State |\n| --- | --- |\n| CPU | OK |"
+        self.assertIsNone(current_cron_execution())
+        self.assertEqual(delivery_queue.enqueue(identity, job, report)["status"], "pending")
+        self.assertEqual(await asyncio.to_thread(scheduler.drain_delivery_queue,
+                         {Platform("feishu"): self.adapter}, asyncio.get_running_loop()), 1)
+        self.assertEqual(delivery_queue.get_status(identity)["status"], "delivered")
+        self.assertEqual(len(self.im.messages), 1)
+        msg = next(iter(self.im.messages.values()))
+        self.assertIsNone(current_cron_execution())
+        self.assertEqual(msg.kind, "interactive",
+                         "real queue drain reverted to native text instead of HFC Cron card")
+
+    async def test_queued_cron_uncertain_ack_no_plain_fallback(self):
+        from cron import delivery_queue, scheduler
+        from gateway.config import GatewayConfig
+        from unittest.mock import patch
+        from uuid import uuid4
+
+        identity = uuid4().hex
+        chat = "oc_queue_uncertain"
+        report = "queued report with uncertain acknowledgement"
+        job = {"id": "queue-uncertain", "name": "Queue uncertainty", "execution_id": identity,
+               "_run_session_id": "session-" + identity, "deliver": "origin",
+               "origin": {"platform": "feishu", "chat_id": chat, "chat_type": "dm"},
+               "wrap_response": False, "attach_to_session": False}
+        cron = importlib.import_module(type(self.adapter).__module__.rsplit(".", 1)[0] + ".cron_delivery")
+        stock = importlib.import_module(registry.get("feishu").standalone_sender_fn.__module__)
+        config = GatewayConfig(platforms={Platform("feishu"): self.adapter.config})
+        actual_rows = cron.cron_queue_scope._rows
+        calls = []
+        fallback_calls = []
+        fallback_scope = cron.cron_queue_scope.fallback_scope
+        def saw_fallback(*args, **kwargs):
+            fallback_calls.append(1)
+            return fallback_scope(*args, **kwargs)
+        def lost_queue(*args, **kwargs):
+            calls.append(1)
+            # First live send proves the claim; during the actual host
+            # standalone fallback, SQLite is unavailable. The memory receipt
+            # for that exact still-active fire must still prevent replay.
+            if len(calls) > 1:
+                raise sqlite3.OperationalError("synthetic queue unavailability")
+            return actual_rows(*args, **kwargs)
+        self.im.drop = 5
+        with (patch("gateway.config.load_gateway_config", return_value=config),
+              patch.object(stock, "FEISHU_DOMAIN", self.im.domain),
+              patch.object(cron.cron_queue_scope, "_rows", lost_queue),
+              patch.object(cron.cron_queue_scope, "fallback_scope", saw_fallback)):
+            delivery_queue.enqueue(identity, job, report)
+            self.assertEqual(await asyncio.to_thread(scheduler.drain_delivery_queue,
+                             {Platform("feishu"): self.adapter}, asyncio.get_running_loop()), 1)
+        self.assertTrue(fallback_calls, "host fallback must reach the queue receipt wrapper")
+        self.assertTrue(calls, "the actual adapter proved the queue row before the card write")
+        self.assertEqual(len(self.im.messages), 1)
+        self.assertEqual(next(iter(self.im.messages.values())).kind, "interactive")
+        self.assertEqual(len(self.im.by_uuid), 1)
+        self.im.drop = 0
+        # The active claim ended; an unrelated identical direct send is not
+        # blocked or mistaken for the old report.
+        result = await self.adapter.send(chat, report, metadata={
+            "job_id": job["id"], "session_id": job["_run_session_id"], "notify": True})
+        self.assertTrue(result.success)
+        self.assertNotEqual(self.im.messages[result.message_id].kind, "interactive")
+        self.assertEqual(len(self.im.messages), 2)
+
+    async def test_queue_cron_actual_distinct_fires_and_policy_routes(self):
+        from cron import delivery_queue, scheduler
+        from unittest.mock import AsyncMock, patch
+        from uuid import uuid4
+
+        chat = "oc_cron_dm"
+        report = "Daily summary\n\n| Item | Result |\n| --- | --- |\n| CPU | good |"
+        def enqueue(*, target=chat, thread=None, failure=False, wrap=False, deliver="origin"):
+            identity = uuid4().hex
+            origin = {"platform": "feishu", "chat_id": target, "chat_type": "group" if thread else "dm"}
+            if thread:
+                origin["thread_id"] = thread
+            job = {"id": "same-cron-job", "name": "Daily report", "execution_id": identity,
+                   "_run_session_id": "session-" + identity, "deliver": deliver, "origin": origin,
+                   "wrap_response": wrap, "attach_to_session": False}
+            delivery_queue.enqueue(identity, job, report, for_failure=failure)
+            return identity
+
+        async def drain(count):
+            self.assertEqual(await asyncio.to_thread(scheduler.drain_delivery_queue,
+                             {Platform("feishu"): self.adapter}, asyncio.get_running_loop()), count)
+
+        first, second = enqueue(), enqueue(wrap=True)
+        await drain(2)
+        self.assertEqual(len(self.im.messages), 2)
+        self.assertEqual(len(self.im.by_uuid), 2)
+        self.assertTrue(all(m.kind == "interactive" for m in self.im.messages.values()))
+        self.assertIn("Daily report", list(self.im.messages.values())[-1].content)
+        self.assertTrue(all(delivery_queue.get_status(i)["status"] == "delivered" for i in (first, second)))
+        # All the following actual scheduler deliveries must retain stock.
+        self.adapter._settings = {"cron": {"enabled": False}}
+        enqueue()
+        await drain(1)
+        self.adapter._settings = {}
+        with patch("cron.scheduler.load_config", return_value={"cron": {"delivery": {"notify": False}}}):
+            enqueue()
+            await drain(1)
+        enqueue(failure=True)
+        await drain(1)
+        self.assertTrue(all(m.kind != "interactive" for m in list(self.im.messages.values())[2:]))
+        # Explicit ID and exact existing topic route may use the native card;
+        # host retains attachments/routing and HFC verifies the actual anchor.
+        enqueue(deliver="feishu:" + chat)
+        await drain(1)
+        self.assertEqual(list(self.im.messages.values())[-1].kind, "interactive")
+        with patch.object(self.adapter, "_thread_anchor_for", AsyncMock(return_value="om_cron_root")):
+            enqueue(target="oc_cron_lab", thread="omt_cron_lab")
+            await drain(1)
+        last = list(self.im.messages.values())[-1]
+        self.assertEqual((last.kind, last.anchor, last.threaded), ("interactive", "om_cron_root", True))
+
     async def test_native_final_cron_card_default_and_replay(self):
         from cron.execution_identity import enter_cron_execution, exit_cron_execution, current_cron_execution
         from unittest.mock import AsyncMock, patch
