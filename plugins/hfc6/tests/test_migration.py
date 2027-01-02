@@ -55,6 +55,27 @@ class Migration(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(ValueError):
             settings.resolve({"card": {"footer_fields": ["secret"]}}, "", "", "", "")
 
+    def test_documented_emoji_theme_resolves_instead_of_dropping_every_card(self):
+        # ``card.emoji_theme`` is documented in config_rules.DEFAULT_CONFIG and the README, and
+        # render_options already normalizes it, but the native allowlist omitted it. Carrying the
+        # key therefore raised "unsupported card field"; the adapter reads that as "no style" and
+        # silently degraded every card in the profile to native text.
+        settings = importlib.import_module("hfc-feishu.settings")
+        for theme in ("classic", "lobster"):
+            with self.subTest(theme=theme):
+                style, enabled = settings.resolve({"card": {"emoji_theme": theme}},
+                                                  "default", "app", "oc_1", "group")
+                self.assertTrue(enabled)
+                self.assertEqual(style["emoji_theme"], theme)
+        # Cosmetic: an unknown or wrong-typed theme falls back to off and keeps the card.
+        for value in ("classicc", "", None, 123):
+            with self.subTest(value=value):
+                style, enabled = settings.resolve({"card": {"emoji_theme": value}},
+                                                  "default", "app", "oc_1", "group")
+                self.assertTrue(enabled)
+                self.assertEqual(style["emoji_theme"], "off")
+        self.assertEqual(settings.validate({"emoji_theme": " OFF "})["emoji_theme"], "off")
+
     async def test_partial_delivery_reuses_nonce_and_cannot_fall_back(self):
         wire = importlib.import_module("hfc-feishu.wire")
         calls, accepted = [], {}

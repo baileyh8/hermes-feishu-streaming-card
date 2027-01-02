@@ -8,11 +8,17 @@ from .display.config_rules import (
     READING_FIELDS, apply_chat_card_overrides, card_chat_kind, merge_card_config,
     normalize_bindings, normalize_card_config,
 )
+from .display.emoji_theme import normalize_emoji_theme
 
 FOOTER = ("duration", "model", "input_tokens", "output_tokens", "context", "subscription_usage")
 _ALLOWED = (set(READING_FIELDS) - {"interaction_mode"}) | {
     "layout", "approval_rule_hints", "notice_ttl", "completion_notify", "attachment_summary", "forms",
     "interaction_reminder", "_presentation_mode", "_hide_successful_tool_activity",
+    # ``emoji_theme`` is documented (config_rules.DEFAULT_CONFIG, README) and already read by
+    # render_options, but it was missing here, so carrying it raised "unsupported card field":
+    # resolve() raised, the adapter swallowed it as {}, and every card in that profile
+    # silently degraded to native text.
+    "emoji_theme",
 }
 
 
@@ -24,6 +30,9 @@ def validate(style):
             or type(notice.get("enabled", False)) is not bool):
         raise ValueError("invalid card.completion_notify")
     normalize_card_config(style, path="card")
+    if "emoji_theme" in style:
+        # Cosmetic by design: an unknown theme falls back to off, it never drops the card.
+        style["emoji_theme"] = normalize_emoji_theme(style["emoji_theme"])
     if style.get("layout", "task") not in ("task", "mist", "single_line"):
         raise ValueError("invalid card.layout")
     if style.get("_presentation_mode", "task") not in ("task", "classic"):
