@@ -4,19 +4,24 @@
 
 ## 一句话理解
 
-`hermes-feishu-streaming-card` 是 Hermes Agent Gateway 的 Feishu/Lark sidecar 插件：Hermes 进程只安装最小 hook，真实卡片状态、Feishu 发送/更新、交互回调、诊断和发布资产都由本仓库维护。
+**当前推荐 V6 原生插件**：`hfc-feishu` 在 Hermes 进程内接收飞书消息并处理卡片与投递，无需修改 Hermes 源码、无需侧车。Hermes 仍管理会话、执行和授权。旧 V5 兼容模式才使用受管 hook 与独立 sidecar。
+
+**Current recommended V6:** `hfc-feishu` runs inside Hermes, handling Feishu cards and delivery without source patches or a sidecar. Hermes owns sessions, execution and authorization. Older V5 compatibility mode uses managed hooks and a separate sidecar.
+
+- [V6 原生架构、安装与回退 / native installation](../hfc6.md) · [English](../hfc6.en.md) · [原生 Cron / native Cron](../plans/hfc-cron-native.md)
+- [V5 兼容侧车架构 / compatibility architecture](../architecture.md) · [English](../architecture.en.md)
 
 ## 开发入口与项目方向
 
 [开发规则与技术栈](development-rules.md) · [功能准入与体验规则](feature-rules.md) · [卡片视觉体验规范](card-visual-guidelines.md) · [2026-10-03 代码审查](../reviews/2026-10-03-project-review.md) · [V5 功能与体验建议](../roadmap-v5.md)。审查和路线建议不代表功能已经实现；当前发行版本以根目录 README 和 CHANGELOG 为准。
 
-下一阶段的统一执行入口：[完整重构与升级计划](../plans/2026-10-13-refactor-upgrade.md)。总体范围、依赖、验收和回退在此维护，审查与切口文档保留依据。
+V5 历史重构的执行依据（不是当前 V6 的实施入口）：[完整重构与升级计划](../plans/2026-10-13-refactor-upgrade.md)。总体范围、依赖、验收和回退在此维护，审查与切口文档保留依据。
 
 ## V4.6.4 历史版本资料
 
 [V4.6.4 范围](../release-notes-v4.6.4.md) · [交互续答](interaction-continuation.md) · [阅读预设](reading-presets.md) · [真实验收清单](feishu-acceptance-v4.6.4.md) · [实施状态](../superpowers/plans/2026-09-20-v4.6.x-experience.md)。真实客户端验收与公开发布证据分别记录。
 
-## 阅读路径
+## V5 兼容及历史维护阅读路径
 
 [交互责任与提交顺序](interaction-protocol.md) 说明 runtime admission、callback、到期与回执的唯一责任方，以及锁内核验和锁外投递的顺序。
 
@@ -43,7 +48,7 @@
 11. [Hermes 最新源码与完整性迁移](hermes-decomposed-patcher.md)
     - 固定正式版/主分支兼容基线，无 Git 快照证据与安全迁移边界。
 
-## 当前核心能力
+## V5 兼容及历史核心能力
 
 - 普通会话流式卡片：`message.started` / `answer.delta` / `thinking.delta` / `tool.updated` / `message.completed` 聚合到同一张卡片。
 - 新版 Hermes 兼容：首事件缺少 `message.started` 时也能创建初始卡片。
@@ -60,11 +65,12 @@
 | 层级 | 位置 | 用途 |
 |---|---|---|
 | 产品说明 | `README.md` / `README.en.md` | 面向第一次访问仓库的人，讲项目价值、安装和展示图 |
-| 详细使用手册 | `docs/user-guide.md` / `docs/user-guide.en.md` | 承接 README 迁出的配置、升级、CLI、版本史和排障细节 |
+| 原生插件指南 / Native plugin | `docs/hfc6.md` / `docs/hfc6.en.md` | V6 原生安装、功能与回退 / V6 install, features and rollback |
+| V5 兼容手册 | `docs/user-guide.md` / `docs/user-guide.en.md` | 旧兼容配置、升级、CLI、版本史和排障细节 |
 | 长期维护 wiki | `docs/wiki/` | 面向维护者和 Agent，讲如何安全改动和验证 |
 | 版本说明 | `CHANGELOG.md` + `docs/release-notes-*` | 面向版本使用者，记录每个版本变化 |
 | 测试说明 | `docs/testing.md` | 面向开发者，列出测试命令和覆盖范围 |
-| 架构说明 | `docs/architecture.md` | 面向实现理解，说明 sidecar-only 结构 |
+| V5 兼容侧车架构 / Compatibility architecture | `docs/architecture.md` / `docs/architecture.en.md` | 只说明 V5 侧车及历史实现 / legacy sidecar only |
 | 项目审查与路线建议 | `docs/reviews/` + `docs/roadmap-v5.md` | 有日期的证据与待决策方案，不作为当前能力声明 |
 
 ## 与 Obsidian LLM Wiki 的关系

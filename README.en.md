@@ -49,7 +49,8 @@ https://github.com/baileyh8/hermes-feishu-streaming-card/blob/v6.3.0/docs/hfc6.e
 5. Move any old hfc-feishu outside plugins before installing plugins/hfc-feishu under the
    profile root. Keep the official plugin directory, other plugins and bot settings.
    Enable hfc-feishu, disable the feishu and hermes-feishu-card plugin entries and leave
-   the Feishu platform on. Use Mist for new installs and preserve settings on upgrades.
+   the Feishu platform on. The new-install example explicitly sets layout: mist; an unset
+   or invalid layout defaults to task. Preserve settings on upgrades.
 6. Restart the same Gateway. Verify the loaded version, provider and connection. Restore
    the previous setup and verify it if startup fails. Test for a single card reply only in
    an authorized test chat. Otherwise mark that test pending. Report changes, checks and
@@ -71,7 +72,7 @@ Download a ZIP and checksum from the same published release. If this version is 
 <details>
 <summary>Mist configuration and your first test</summary>
 
-Merge these fields into the target profile’s `config.yaml`. Keep other plugins, Feishu credentials and access rules.
+Merge these fields into the target profile’s `config.yaml`. The example explicitly selects Mist; it is not the plugin default (an unset or invalid layout defaults to Task). Keep other plugins, Feishu credentials and access rules.
 
 ```yaml
 plugins:
@@ -159,6 +160,8 @@ HFC turns Hermes Agent Gateway replies in Feishu/Lark into interactive streaming
 For the look shown above, set `layout: mist` under `plugins.entries.hfc-feishu.settings.card`. The default is `task`. Choose `single_line` for a lighter divider. [Full configuration](docs/hfc6.en.md#enable-the-mist-layout)
 
 **Previous release verification scope**　Feishu for Mac covered approvals, custom multi-select answers, table paging, continuation links, tool activity and usage. Concurrent senders and provider changes were tested in isolation. Android and iOS were not tested.
+
+**Technical documentation:** [V6 native architecture, installation and rollback](docs/hfc6.en.md) · [V5 compatibility sidecar architecture](docs/architecture.en.md) · [Maintainer wiki](docs/wiki/README.md).
 
 ## V5 compatibility mode
 
@@ -401,12 +404,13 @@ Existing configs without `integrity` retain `notify` behavior; automatic repair 
 
 Prefix CLI commands with `hermes-feishu-card` and use your actual config path. After a Hermes upgrade, run `doctor --explain` and follow its recovery guidance; never manually patch installed `gateway/run.py`. Compatibility is determined by source and capability checks, not only a version number.
 
-Compatibility mode uses a **sidecar-only** architecture: Hermes executes tasks, the installer manages necessary hooks, and a separate sidecar manages card state and delivery. See the [user guide](docs/user-guide.en.md), [architecture](docs/architecture.en.md), [maintainer wiki](docs/wiki/README.md) and [testing guide](docs/testing.en.md).
+Compatibility mode uses a **sidecar-only** architecture: Hermes executes tasks, the installer manages necessary hooks, and a separate sidecar manages card state and delivery. See the [user guide](docs/user-guide.en.md), [V5 compatibility architecture](docs/architecture.en.md), [maintainer wiki](docs/wiki/README.md) and [testing guide](docs/testing.en.md).
 
 <details>
 <summary>More technical documentation / 更多技术文档</summary>
 
-- Architecture / 架构：[中文](docs/architecture.md) · [English](docs/architecture.en.md)
+- V6 native architecture and installation / V6 原生架构与安装: [English](docs/hfc6.en.md) · [中文](docs/hfc6.md)
+- V5 compatibility sidecar architecture / V5 兼容侧车架构: [English](docs/architecture.en.md) · [中文](docs/architecture.md)
 - Event protocol / 事件协议：[中文](docs/event-protocol.md) · [English](docs/event-protocol.en.md)
 - Installer safety / 安装安全：[中文](docs/installer-safety.md) · [English](docs/installer-safety.en.md)
 - Migration / 迁移：[中文](docs/migration.md) · [English](docs/migration.en.md)
