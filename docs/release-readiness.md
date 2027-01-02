@@ -2,7 +2,7 @@
 
 ## 当前候选
 
-本分支目标版本为 `6.3.0`。原生 Cron 静态卡片、兼容恢复修复与 CI 范围改进已完成隔离候选验证；最新稳定 Hermes 1.1.2、Feishu 2.2.5，真实飞书及模型未测试。最终精确源码的完整 Gateway、兼容测试、PR/main/tag 和资产门禁以正式 CI 与 GitHub Release 证据为准。详见[发行说明](release-notes-v6.3.0.md)。
+本分支目标版本为 `6.3.1`。重点验收原生 Cron 队列投递（#628）和不确定回执；参考最新稳定 Hermes 1.1.3、Feishu 2.2.5，真实飞书及模型不在本次隔离测试范围。最终精确源码的完整 Gateway、兼容测试、PR/main/tag 和资产门禁以正式 CI 与 GitHub Release 证据为准。详见[发行说明](release-notes-v6.3.1.md)。
 
 [6.2.0 历史宿主兼容性与验收范围](plans/hfc-6.2.0.md)
 

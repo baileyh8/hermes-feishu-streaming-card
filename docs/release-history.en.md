@@ -4,6 +4,7 @@
 
 | Version | Highlights |
 |---|---|
+| [v6.3.1](release-notes-v6.3.1.md#english-summary) | Cron queue delivery, receipt reconciliation and docs. |
 | [v6.3.0](release-notes-v6.3.0.md#english-summary) | Native static scheduled cards, compatibility migration recovery and CI improvements. |
 | [v6.2.2](release-notes-v6.2.2.md#english-summary) | Feishu 2.2.5 inbound ordering and group-policy compatibility. |
 | [v6.2.1](release-notes-v6.2.1.md#english-summary) | Feishu 2.2.3 and group-policy authorization on card actions. |
