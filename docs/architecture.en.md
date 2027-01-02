@@ -1,8 +1,10 @@
-# Architecture
+# V5 compatibility sidecar architecture
 
 [中文](architecture.md) | [English](architecture.en.md)
 
-The active mainline uses a sidecar-only architecture. Hermes Agent forwards lifecycle events through native plugin hooks and necessary exact compatibility hooks; Feishu/Lark card creation, updates, terminal rendering, session accumulation, diagnostics, and safe recovery live in `hermes_feishu_card/`. Hermes owns execution and authorization; HFC owns presentation and delivery. Earlier V4 releases recorded real Feishu private, group, topic, WebSocket card-action, and long-idle smoke checks. Those records are version-specific, not fresh acceptance of the current release on every client. Automated tests do not replace the real Feishu release gate.
+**The recommended path is [V6 native architecture and installation](hfc6.en.md)** ([中文](hfc6.md)). In V6, `hfc-feishu` manages Feishu cards and delivery inside Hermes, without patching Hermes source or requiring a sidecar. Hermes still owns sessions, execution and authorization. The diagrams, hooks, HTTP sidecar and recovery procedures below apply only to V5 compatibility mode and historical releases, not the native plugin.
+
+V5 compatibility mode uses a sidecar-only architecture. Hermes Agent forwards lifecycle events through native plugin hooks and necessary exact compatibility hooks; Feishu/Lark card creation, updates, terminal rendering, session accumulation, diagnostics, and safe recovery live in `hermes_feishu_card/`. Hermes owns execution and authorization; HFC owns presentation and delivery. Earlier V4 releases recorded real Feishu private, group, topic, WebSocket card-action, and long-idle smoke checks. Those records are version-specific, not fresh acceptance of the current release on every client. Automated tests are not evidence of live Feishu acceptance for those historical releases. For the current V6 verification scope, consult its release notes.
 
 ```text
 Hermes Gateway

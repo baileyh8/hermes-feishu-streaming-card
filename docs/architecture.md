@@ -1,8 +1,10 @@
-# 架构说明
+# V5 兼容侧车架构
 
 [中文](architecture.md) | [English](architecture.en.md)
 
-当前主线采用 sidecar-only 架构：Hermes Agent 通过原生 plugin 与必要的精确兼容 hook，把消息生命周期事件转发到 HTTP sidecar；飞书/Lark 卡片创建、更新、终态渲染、会话累积、诊断和安全恢复都在 `hermes_feishu_card/` 内完成。执行与授权由 Hermes 负责，展示与投递由 HFC 负责。历史 V4 版本记录过真实飞书私聊、群聊、topic、WebSocket card action 和长空闲连接 smoke；这些记录不等于当前版本在所有客户端重新验收通过，自动化测试也不能替代发布前的真实飞书验收。
+**当前推荐的是 [V6 原生架构与安装](hfc6.md)**（[English](hfc6.en.md)）：`hfc-feishu` 在 Hermes 进程内处理飞书卡片与投递，无需修改 Hermes 源码或运行侧车。Hermes 仍管理会话、执行和授权。下文的图示、hook、HTTP sidecar 与恢复流程仅适用于 V5 兼容模式及历史版本，不能套用到原生插件。
+
+V5 兼容模式采用 sidecar-only 架构：Hermes Agent 通过原生 plugin 与必要的精确兼容 hook，把消息生命周期事件转发到 HTTP sidecar；飞书/Lark 卡片创建、更新、终态渲染、会话累积、诊断和安全恢复都在 `hermes_feishu_card/` 内完成。执行与授权由 Hermes 负责，展示与投递由 HFC 负责。历史 V4 版本记录过真实飞书私聊、群聊、topic、WebSocket card action 和长空闲连接 smoke；这些记录不等于当前版本在所有客户端重新验收通过，自动化测试也不能替代相应历史版本的真实飞书验收证据。当前 V6 的实际验收范围见相应发行说明。
 
 ```text
 Hermes Gateway

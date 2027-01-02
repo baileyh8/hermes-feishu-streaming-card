@@ -43,7 +43,7 @@ https://github.com/baileyh8/hermes-feishu-streaming-card/blob/v6.3.0/docs/hfc6.m
 5. 将插件放在目标配置根目录的 plugins/hfc-feishu/，旧版先移出 plugins。
    保留官方插件目录、其他插件和机器人设置。合并配置，启用 hfc-feishu，
    禁用 feishu 和 hermes-feishu-card 两个插件入口，保持飞书平台开启。
-   新装使用柔雾布局，升级保留原设置。
+   新装示例显式设置 layout: mist（柔雾）；未配置或无效布局时默认 task。升级保留原设置。
 6. 按原方式启动 Gateway。核实版本、实际加载的飞书提供方和连接状态。
    失败就恢复原配置、插件和服务并复查。仅在已授权的测试会话实发，确认只收到一份卡片回复。
    没有授权则列为待测。最后报告版本、变更、验证结果和回退方法。
@@ -64,7 +64,7 @@ https://github.com/baileyh8/hermes-feishu-streaming-card/blob/v6.3.0/docs/hfc6.m
 <details>
 <summary>展开柔雾配置示例和首次验收方法</summary>
 
-将下方字段合并到目标 profile 的 `config.yaml`。保留其他插件、飞书凭据和访问规则。
+将下方字段合并到目标 profile 的 `config.yaml`。示例显式选择柔雾（mist），并非插件默认值；未配置或填错布局时默认 task。保留其他插件、飞书凭据和访问规则。
 
 ```yaml
 plugins:
@@ -152,6 +152,8 @@ HFC 把 Hermes Agent Gateway 的飞书/Lark 回复变成持续更新的交互式
 要用图中的柔雾样式，在原生插件的 `plugins.entries.hfc-feishu.settings.card` 下设置 `layout: mist`。默认沿用任务卡 `task`，也可选清透 `single_line`。[查看完整配置](docs/hfc6.md#启用柔雾)
 
 **历史版本验证范围**　Mac 飞书实测覆盖审批续答、多选自填、表格翻页、续卡定位、工具记录和用量。多人交错与插件切换在隔离环境验证。未测试 Android 和 iOS。
+
+**技术文档：** [V6 原生架构、安装与回退](docs/hfc6.md) · [V5 兼容侧车架构](docs/architecture.md) · [维护 Wiki](docs/wiki/README.md)。
 
 ## V5 兼容模式
 
@@ -394,12 +396,13 @@ V5 可追加 `--running` 核对进程已加载值，或用 `--minimal-yaml` 生�
 
 CLI 命令均以 `hermes-feishu-card` 为前缀，并使用实际配置路径。Hermes 升级后先运行 `doctor --explain`，按诊断给出的命令恢复；不要手改安装目录里的 `gateway/run.py`。兼容性取决于实际源码和能力检测，不只看版本号。
 
-兼容模式采用 **sidecar-only** 架构：Hermes 运行任务，安装器管理必要 hook，独立 sidecar 处理卡片状态、投递和更新。更多内容见[使用手册](docs/user-guide.md)、[架构](docs/architecture.md)、[维护 Wiki](docs/wiki/README.md)和[测试说明](docs/testing.md)。
+兼容模式采用 **sidecar-only** 架构：Hermes 运行任务，安装器管理必要 hook，独立 sidecar 处理卡片状态、投递和更新。更多内容见[使用手册](docs/user-guide.md)、[V5 兼容架构](docs/architecture.md)、[维护 Wiki](docs/wiki/README.md)和[测试说明](docs/testing.md)。
 
 <details>
 <summary>More technical documentation / 更多技术文档</summary>
 
-- Architecture / 架构：[中文](docs/architecture.md) · [English](docs/architecture.en.md)
+- V6 原生架构与安装 / V6 native architecture and installation：[中文](docs/hfc6.md) · [English](docs/hfc6.en.md)
+- V5 兼容侧车架构 / V5 compatibility sidecar architecture：[中文](docs/architecture.md) · [English](docs/architecture.en.md)
 - Event protocol / 事件协议：[中文](docs/event-protocol.md) · [English](docs/event-protocol.en.md)
 - Installer safety / 安装安全：[中文](docs/installer-safety.md) · [English](docs/installer-safety.en.md)
 - Migration / 迁移：[中文](docs/migration.md) · [English](docs/migration.en.md)
